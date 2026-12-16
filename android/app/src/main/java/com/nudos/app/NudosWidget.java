@@ -67,7 +67,6 @@ public class NudosWidget extends AppWidgetProvider {
             // Hide normal sections, show empty state
             views.setViewVisibility(R.id.txt_current_title, View.GONE);
             views.setViewVisibility(R.id.txt_next_step, View.GONE);
-            views.setViewVisibility(R.id.btn_start_timer, View.GONE);
             views.setViewVisibility(R.id.txt_progress, View.GONE);
             views.setViewVisibility(R.id.progress_bar, View.GONE);
             views.setViewVisibility(R.id.txt_next_unlockable_title, View.GONE);
@@ -111,25 +110,9 @@ public class NudosWidget extends AppWidgetProvider {
                 views.setViewVisibility(R.id.txt_next_step, View.GONE);
             }
 
-            // Timer button visible with PendingIntent
-            // Use a trampoline Activity to guarantee foreground privileges on Android 12+
-            views.setViewVisibility(R.id.btn_start_timer, View.VISIBLE);
-            int timerSeconds = WidgetDataModel.computeTimerSeconds(data.currentKnot.estMinutes);
-            // Broadcast al mismo receiver que usan los botones de la notificación
-            // (ese camino arranca el timer sin abrir la app y funciona en este dispositivo).
-            Intent timerIntent = new Intent(context, LockScreenActionReceiver.class);
-            timerIntent.setAction(LockScreenNotifier.ACTION_START);
-            timerIntent.putExtra("seconds", timerSeconds);
-            timerIntent.putExtra("title", data.currentKnot.title);
-            timerIntent.putExtra("knot_id", data.currentKnot.id);
-            PendingIntent timerPendingIntent = PendingIntent.getBroadcast(
-                    context, 1, timerIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            views.setOnClickPendingIntent(R.id.btn_start_timer, timerPendingIntent);
         } else {
             views.setTextViewText(R.id.txt_current_title, "Sin nudo activo");
             views.setViewVisibility(R.id.txt_next_step, View.GONE);
-            views.setViewVisibility(R.id.btn_start_timer, View.GONE);
         }
     }
 
