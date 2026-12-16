@@ -115,12 +115,14 @@ public class NudosWidget extends AppWidgetProvider {
             // Use a trampoline Activity to guarantee foreground privileges on Android 12+
             views.setViewVisibility(R.id.btn_start_timer, View.VISIBLE);
             int timerSeconds = WidgetDataModel.computeTimerSeconds(data.currentKnot.estMinutes);
-            Intent timerIntent = new Intent(context, TimerTrampolineActivity.class);
+            // Broadcast al mismo receiver que usan los botones de la notificación
+            // (ese camino arranca el timer sin abrir la app y funciona en este dispositivo).
+            Intent timerIntent = new Intent(context, LockScreenActionReceiver.class);
+            timerIntent.setAction(LockScreenNotifier.ACTION_START);
             timerIntent.putExtra("seconds", timerSeconds);
             timerIntent.putExtra("title", data.currentKnot.title);
             timerIntent.putExtra("knot_id", data.currentKnot.id);
-            timerIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-            PendingIntent timerPendingIntent = PendingIntent.getActivity(
+            PendingIntent timerPendingIntent = PendingIntent.getBroadcast(
                     context, 1, timerIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             views.setOnClickPendingIntent(R.id.btn_start_timer, timerPendingIntent);

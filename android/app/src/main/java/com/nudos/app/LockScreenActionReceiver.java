@@ -34,7 +34,8 @@ public class LockScreenActionReceiver extends BroadcastReceiver {
         } else if (LockScreenNotifier.ACTION_START.equals(action)) {
             String title = intent.getStringExtra("title");
             Intent svc = new Intent(context, TimerForegroundService.class);
-            svc.putExtra("seconds", LockScreenNotifier.TIMER_SECONDS);
+            int seconds = intent.getIntExtra("seconds", LockScreenNotifier.TIMER_SECONDS);
+            svc.putExtra("seconds", seconds > 0 ? seconds : LockScreenNotifier.TIMER_SECONDS);
             svc.putExtra("title", title == null || title.isEmpty() ? "Timer de enfoque" : title);
             svc.putExtra("knot_id", knotId);
             try {
