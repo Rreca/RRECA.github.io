@@ -40,6 +40,7 @@ export class FocusTimerModalComponent implements OnInit, OnDestroy {
   readonly minuteOptions = [1, 2, 3, 5, 10, 15, 20, 25, 30];
 
   private sub!: Subscription;
+  private knotSub?: Subscription;
 
   constructor(
     public timer: TimerService,
@@ -62,9 +63,19 @@ export class FocusTimerModalComponent implements OnInit, OnDestroy {
         this.onTimerFinished();
       }
     });
+
+    // Si el nudo se marca HECHO desde fuera (p. ej. botón de la notificación), cerrar este popup
+    this.knotSub = this.store.knots$.subscribe(() => {
+      if (this.celebrating) return;
+      if (this.store.getKnotById(this.knotId)?.status === 'DONE') {
+        this.timer.stop('DONE_EXTERNAL');
+        this.modal.dismiss(null, 'done').catch(() => {});
+      }
+    });
   }
 
   ngOnDestroy(): void {
+    this.knotSub?.unsubscribe();
     this.sub?.unsubscribe();
   }
 

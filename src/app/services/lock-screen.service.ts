@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { Platform } from '@ionic/angular/standalone';
 import { RulesService } from './rules.service';
 import { StoreService } from './store.service';
+import { TimerService } from './timer.service';
 import LockScreenPlugin, { LockScreenAction } from '../plugins/lock-screen-plugin';
 
 const ENABLED_KEY = 'nudos_lockscreen_enabled_v1';
@@ -18,6 +19,7 @@ export class LockScreenService {
   constructor(
     private rules: RulesService,
     private store: StoreService,
+    private timer: TimerService,
     private platform: Platform,
   ) {
     this.isAndroid = this.platform.is('android');
@@ -56,6 +58,7 @@ export class LockScreenService {
         const knot = this.store.getKnotById(a.knotId);
         if (!knot) continue;
         if (a.type === 'DONE' && knot.status !== 'DONE') {
+          this.timer.stop('DONE_FROM_NOTIFICATION');
           this.rules.transitionToDone(a.knotId, true);
         } else if (a.type === 'START' && knot.status === 'UNLOCKABLE') {
           this.rules.transitionToDoing(a.knotId);
