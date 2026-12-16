@@ -1,8 +1,16 @@
 node_modules
 .angular/
-android/app/build/
+
 android/.gradle/
 android/capacitor-cordova-android-plugins/build/
-*.apk
+
 *.aab
 *.log
+
+
+# Ignorar todo el contenido dentro de build/
+android/app/build/*
+
+# Volver a permitir la carpeta outputs y los .apk dentro de ella
+!android/app/build/outputs/
+!android/app/build/outputs/**/*.apk

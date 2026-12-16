@@ -13,6 +13,34 @@
   color: #1a1a2e;
 }
 
+.node-status-btn {
+  cursor: pointer;
+  text-decoration: underline dotted;
+}
+
+.chain-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.chain-arrow {
+  width: 14px;
+  color: #6b7a8c;
+}
+
+.chain-title-text {
+  flex: 1;
+}
+
+.chain-count {
+  font-size: 12px;
+  font-weight: 500;
+  color: #6b7a8c;
+}
+
 .timeline-container {
   padding-left: 8px;
 }

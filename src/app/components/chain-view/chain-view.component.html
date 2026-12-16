@@ -1,7 +1,15 @@
 <div class="chain-view">
   <div *ngFor="let chain of chains" class="chain-timeline">
-    <h3 class="chain-name">{{ chain.name }}</h3>
-    <div class="timeline-container"
+    <h3 class="chain-name chain-toggle"
+        role="button"
+        [attr.aria-expanded]="!isCollapsed(chain.id)"
+        (click)="toggleCollapse(chain.id)">
+      <span class="chain-arrow">{{ isCollapsed(chain.id) ? '▸' : '▾' }}</span>
+      <span class="chain-title-text">{{ chain.name }}</span>
+      <span class="chain-count">{{ getDoneCount(chain.id) }}/{{ getKnots(chain.id).length }}</span>
+    </h3>
+    <div *ngIf="!isCollapsed(chain.id)"
+         class="timeline-container"
          [ngClass]="{ 'completed-chain': isAllDone(chain.id) }"
          cdkDropList
          [cdkDropListData]="getKnots(chain.id)"
@@ -23,7 +31,9 @@
           </div>
           <div class="node-content">
             <span class="node-title">{{ knot.title }}</span>
-            <span class="node-status">{{ getStatusLabel(knot.status) }}</span>
+            <span class="node-status node-status-btn"
+                  role="button"
+                  (click)="changeStatus(knot, $event)">{{ getStatusLabel(knot.status) }} ▾</span>
             <div class="quick-actions" *ngIf="knot.status === 'UNLOCKABLE' || knot.status === 'DOING'">
               <ion-button *ngIf="knot.status === 'UNLOCKABLE'"
                           size="small"

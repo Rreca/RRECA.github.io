@@ -91,7 +91,7 @@ export class RulesService {
       knot.status = 'BLOCKED';
     } else if (knot.blockReason === 'NOT_TODAY') {
       knot.status = 'SOMEDAY';
-      knot.nextStep = null;
+      knot.nextStep = knot.nextStep?.trim() || null;
       knot.estMinutes = null;
       knot.externalWait = null;
     }
@@ -142,7 +142,7 @@ export class RulesService {
       candidate.status = 'BLOCKED';
     } else if (candidate.blockReason === 'NOT_TODAY') {
       candidate.status = 'SOMEDAY';
-      candidate.nextStep = null;
+      candidate.nextStep = candidate.nextStep?.trim() || null;
       candidate.externalWait = null;
       candidate.estMinutes = null;
     }

@@ -52,7 +52,7 @@
 
     <!-- Próximo paso -->
     <div *ngIf="showNextStep" class="field">
-      <label>Próximo paso {{ blockReason === 'NONE' ? '(opcional)' : '(obligatorio)' }}</label>
+      <label>Próximo paso {{ (blockReason === 'NONE' || blockReason === 'NOT_TODAY') ? '(opcional)' : '(obligatorio)' }}</label>
       <input [(ngModel)]="nextStep" placeholder="Ej: abrir la web y buscar el trámite" class="ion-input-native" />
     </div>
 

@@ -80,7 +80,6 @@ export class TabsComponent implements OnInit, OnDestroy {
       setTimeout(() => this.autoOpenFocusIfTimerRunning(), 4000);
       // And on resume (app was in background)
       this.platform.resume.subscribe(() => {
-        this.focusAlreadyOpened = false; // Reset on resume to allow re-open
         setTimeout(() => this.autoOpenFocusIfTimerRunning(), 500);
       });
     }
@@ -119,12 +118,26 @@ export class TabsComponent implements OnInit, OnDestroy {
 
   private async openFocusFromWidget(knotId: string): Promise<void> {
     // Navigate to today tab first (in case user was on insights)
-    this.router.navigateByUrl('/today');
-    const m = await this.modal.create({
-      component: FocusTimerModalComponent,
-      componentProps: { knotId },
-    });
-    await m.present();
+    // Evitar apilar popups: si ya hay uno abierto (propio o de otra pantalla), no abrir otro
+    if (this.focusAlreadyOpened) return;
+    this.focusAlreadyOpened = true; // se marca de forma síncrona para evitar carreras
+    try {
+      const top = await this.modal.getTop();
+      if (top && (top as any).component === FocusTimerModalComponent) {
+        this.focusAlreadyOpened = false;
+        return; // ya hay uno visible
+      }
+      this.router.navigateByUrl('/today');
+      const m = await this.modal.create({
+        component: FocusTimerModalComponent,
+        componentProps: { knotId },
+      });
+      m.onDidDismiss().then(() => { this.focusAlreadyOpened = false; });
+      await m.present();
+    } catch (e) {
+      this.focusAlreadyOpened = false;
+      throw e;
+    }
   }
 
   private focusAlreadyOpened = false;
@@ -158,7 +171,6 @@ export class TabsComponent implements OnInit, OnDestroy {
         }
 
         if (knotId && this.store.getKnotById(knotId)) {
-          this.focusAlreadyOpened = true;
           this.openFocusFromWidget(knotId);
         }
       }

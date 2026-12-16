@@ -71,7 +71,7 @@ export class CaptureModalComponent implements OnInit {
 
   private refreshFields(): void {
     const needsNext = ['NO_START', 'LAZINESS', 'FEAR'].includes(this.blockReason);
-    this.showNextStep = this.blockReason === 'NONE' || needsNext;
+    this.showNextStep = this.blockReason === 'NONE' || this.blockReason === 'NOT_TODAY' || needsNext;
     this.showEstMinutes = needsNext;
     this.showExternalWait = this.blockReason === 'EXTERNAL';
   }

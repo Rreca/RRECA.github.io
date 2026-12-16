@@ -6,6 +6,7 @@ import { ModalController, AlertController, IonButton } from '@ionic/angular/stan
 import { Chain } from '../../models/chain.model';
 import { Knot } from '../../models/knot.model';
 import { ChainService } from '../../services/chain.service';
+import { StoreService } from '../../services/store.service';
 import { RulesService } from '../../services/rules.service';
 import { TimerService } from '../../services/timer.service';
 import { FocusTimerModalComponent } from '../focus-timer-modal/focus-timer-modal.component';
@@ -26,10 +27,41 @@ export class ChainViewComponent {
   constructor(
     private chainService: ChainService,
     private rulesService: RulesService,
+    private store: StoreService,
     private timerService: TimerService,
     private modalController: ModalController,
     private alertController: AlertController,
   ) {}
+
+  private static readonly COLLAPSED_KEY = 'nudos_ui_collapsed_chains';
+  private collapsed = new Set<string>(ChainViewComponent.loadCollapsed());
+
+  private static loadCollapsed(): string[] {
+    try {
+      const raw = localStorage.getItem(ChainViewComponent.COLLAPSED_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  }
+
+  isCollapsed(chainId: string): boolean {
+    return this.collapsed.has(chainId);
+  }
+
+  toggleCollapse(chainId: string): void {
+    if (!this.collapsed.delete(chainId)) {
+      this.collapsed.add(chainId);
+    }
+    try {
+      localStorage.setItem(ChainViewComponent.COLLAPSED_KEY, JSON.stringify([...this.collapsed]));
+    } catch { /* ignore */ }
+  }
+
+  getDoneCount(chainId: string): number {
+    return this.getKnots(chainId).filter(k => k.status === 'DONE').length;
+  }
 
   getKnots(chainId: string): Knot[] {
     return this.chainService.getChainKnots(chainId);
@@ -100,6 +132,66 @@ export class ChainViewComponent {
     } catch (err: any) {
       // Revert handled by Angular re-render from refresh
       this.refresh.emit();
+    }
+  }
+
+  async changeStatus(knot: Knot, event: Event): Promise<void> {
+    event.stopPropagation();
+    const options: { value: string; label: string }[] = [
+      { value: 'UNLOCKABLE', label: 'Desbloqueable' },
+      { value: 'DOING', label: 'En progreso' },
+      { value: 'SOMEDAY', label: 'Algún día' },
+      { value: 'DONE', label: 'Hecho' },
+    ].filter(o => o.value !== knot.status);
+
+    const alert = await this.alertController.create({
+      header: 'Cambiar estado',
+      inputs: options.map(o => ({ type: 'radio' as const, label: o.label, value: o.value })),
+      buttons: [
+        { text: 'Cancelar', role: 'cancel' },
+        {
+          text: 'Aceptar',
+          handler: (value: string) => {
+            if (value) this.applyStatus(knot, value);
+          },
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  private async applyStatus(knot: Knot, status: string): Promise<void> {
+    try {
+      switch (status) {
+        case 'UNLOCKABLE':
+          if (!this.rulesService.canMoveToUnlockable()) {
+            throw new Error('Ya tenés 3 DESBLOQUEABLES.');
+          }
+          this.store.updateKnot({
+            id: knot.id,
+            status: 'UNLOCKABLE',
+            nextStep: knot.nextStep || 'Hacer 1 paso mínimo',
+            estMinutes: knot.estMinutes || 5,
+            blockReason: knot.blockReason === 'NOT_TODAY' ? 'NO_START' : knot.blockReason,
+          });
+          break;
+        case 'DOING':
+          this.rulesService.transitionToDoing(knot.id);
+          break;
+        case 'SOMEDAY':
+          this.rulesService.transitionToSomeday(knot.id);
+          break;
+        case 'DONE':
+          this.rulesService.transitionToDone(knot.id, true);
+          break;
+      }
+      this.refresh.emit();
+    } catch (error: any) {
+      const alert = await this.alertController.create({
+        message: error.message,
+        buttons: ['OK'],
+      });
+      await alert.present();
     }
   }
 
