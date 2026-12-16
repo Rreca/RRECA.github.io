@@ -56,6 +56,12 @@ public final class LockScreenNotifier {
             return;
         }
         if (!nm.areNotificationsEnabled()) return;
+        // Mientras corre el timer, su propia notificación (con «Hecho» y «Cancelar») toma el lugar
+        TimerForegroundService timer = TimerForegroundService.getInstance();
+        if (timer != null && timer.isRunning()) {
+            nm.cancel(NOTIFICATION_ID);
+            return;
+        }
         try {
             ensureChannel(ctx);
             nm.notify(NOTIFICATION_ID, build(ctx));
