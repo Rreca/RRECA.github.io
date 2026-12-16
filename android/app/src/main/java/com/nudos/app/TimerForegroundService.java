@@ -110,6 +110,9 @@ public class TimerForegroundService extends Service {
         };
         countDownTimer.start();
 
+        // La notificación de pantalla de bloqueo oculta el botón de iniciar mientras corre el timer
+        LockScreenNotifier.refresh(this);
+
         return START_NOT_STICKY;
     }
 
@@ -129,6 +132,7 @@ public class TimerForegroundService extends Service {
         if (notificationManager != null) {
             notificationManager.cancel(NOTIFICATION_ID);
         }
+        LockScreenNotifier.refresh(this);
     }
 
     @Override
@@ -145,6 +149,7 @@ public class TimerForegroundService extends Service {
         channel.setDescription("Notificación activa durante el timer de enfoque");
         channel.setSound(null, null);
         channel.enableVibration(false);
+        channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
 
         // Canal para la notificación de completación (con sonido custom)
         NotificationChannel completionChannel = new NotificationChannel(
@@ -186,15 +191,20 @@ public class TimerForegroundService extends Service {
                 this, 99, openAppIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        return new NotificationCompat.Builder(this, CHANNEL_ID)
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setContentTitle(title)
                 .setContentText(timeText)
                 .setSmallIcon(android.R.drawable.ic_media_play)
                 .setOngoing(true)
                 .setSilent(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setContentIntent(openAppPendingIntent)
-                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Cancelar", cancelPendingIntent)
-                .build();
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Cancelar", cancelPendingIntent);
+        if (knotId != null && !knotId.isEmpty()) {
+            builder.addAction(0, "✔ Hecho",
+                    LockScreenNotifier.actionPi(this, 204, LockScreenNotifier.ACTION_DONE, knotId, title));
+        }
+        return builder.build();
     }
 
     private void updateNotification(int secondsLeft) {

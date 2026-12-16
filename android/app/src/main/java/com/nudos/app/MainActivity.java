@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(TimerPlugin.class);
         registerPlugin(WidgetBridgePlugin.class);
+        registerPlugin(LockScreenPlugin.class);
         super.onCreate(savedInstanceState);
         saveFocusIntent(getIntent());
     }

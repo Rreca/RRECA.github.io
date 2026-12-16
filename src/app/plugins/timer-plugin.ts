@@ -3,6 +3,7 @@ import { registerPlugin } from '@capacitor/core';
 export interface TimerPluginStartOptions {
   seconds: number;
   title?: string;
+  knotId?: string;
 }
 
 export interface TimerFinishedEvent {

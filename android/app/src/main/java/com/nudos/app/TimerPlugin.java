@@ -47,6 +47,10 @@ public class TimerPlugin extends Plugin {
         Intent intent = new Intent(getContext(), TimerForegroundService.class);
         intent.putExtra("seconds", seconds);
         intent.putExtra("title", title);
+        String knotId = call.getString("knotId");
+        if (knotId != null && !knotId.isEmpty()) {
+            intent.putExtra("knot_id", knotId);
+        }
         getContext().startForegroundService(intent);
 
         call.resolve();

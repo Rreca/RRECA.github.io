@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { ModalController } from '@ionic/angular/standalone';
 import { NotificationService } from './services/notification.service';
 import { WidgetBridgeService } from './services/widget-bridge.service';
+import { LockScreenService } from './services/lock-screen.service';
 import { TimerService } from './services/timer.service';
 import { RulesService } from './services/rules.service';
 import { LocalNotifications } from '@capacitor/local-notifications';
@@ -23,6 +24,7 @@ export class AppComponent implements OnInit {
     private notif: NotificationService,
     private router: Router,
     private _widgetBridge: WidgetBridgeService,
+    private _lockScreen: LockScreenService,
     private timer: TimerService,
     private rules: RulesService,
     private modalCtrl: ModalController,

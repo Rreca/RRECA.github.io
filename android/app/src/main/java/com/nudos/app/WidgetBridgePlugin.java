@@ -26,6 +26,9 @@ public class WidgetBridgePlugin extends Plugin {
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         prefs.edit().putString(KEY_DATA, json).apply();
 
+        // Actualizar la notificación de pantalla de bloqueo (si está activada)
+        LockScreenNotifier.refresh(getContext());
+
         // Broadcast widget update
         Intent intent = new Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE);
         intent.setPackage(getContext().getPackageName());

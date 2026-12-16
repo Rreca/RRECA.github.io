@@ -7,6 +7,7 @@ import {
 } from '@ionic/angular/standalone';
 
 import { NotificationService, NotificationSettings } from '../../services/notification.service';
+import { LockScreenService } from '../../services/lock-screen.service';
 
 @Component({
   selector: 'app-notifications-settings-modal',
@@ -30,9 +31,28 @@ export class NotificationsSettingsModalComponent implements OnInit {
     private modal: ModalController,
     private alert: AlertController,
     private notif: NotificationService,
+    private lockScreen: LockScreenService,
   ) {}
 
+  lockScreenSupported = false;
+  lockScreenEnabled = false;
+
+  async onLockScreenToggle(enabled: boolean): Promise<void> {
+    if (enabled && !(await this.notif.hasPermission())) {
+      const granted = await this.notif.requestPermission();
+      this.hasPermission = granted;
+      if (!granted) {
+        this.lockScreenEnabled = false;
+        return;
+      }
+    }
+    this.lockScreenEnabled = enabled;
+    await this.lockScreen.setEnabled(enabled);
+  }
+
   async ngOnInit(): Promise<void> {
+    this.lockScreenSupported = this.lockScreen.supported;
+    this.lockScreenEnabled = this.lockScreen.isEnabled();
     this.settings = this.notif.getSettings();
     this.morningTime = this.pad(this.settings.morningHour) + ':' + this.pad(this.settings.morningMinute);
     this.streakTime  = this.pad(this.settings.streakHour)  + ':' + this.pad(this.settings.streakMinute);

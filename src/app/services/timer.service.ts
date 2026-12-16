@@ -105,7 +105,7 @@ export class TimerService {
     this.store.logEvent('TIMER_5MIN_START', { knotId, minutes });
 
     const knot = this.store.getKnotById(knotId);
-    TimerPlugin.start({ seconds: minutes * 60, title: knot?.title ?? 'Timer de enfoque' });
+    TimerPlugin.start({ seconds: minutes * 60, title: knot?.title ?? 'Timer de enfoque', knotId });
 
     // Tick local para actualizar la UI (la alarma real la maneja el nativo)
     this.tickSub = interval(500).subscribe(() => this.tick());

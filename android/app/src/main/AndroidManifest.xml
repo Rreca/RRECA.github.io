@@ -50,6 +50,15 @@
             android:name=".TimerCancelReceiver"
             android:exported="false" />
 
+        <!-- Acciones de la notificación de pantalla de bloqueo + republicar tras reinicio -->
+        <receiver
+            android:name=".LockScreenActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Widget Provider -->
         <receiver
             android:name=".NudosWidget"
