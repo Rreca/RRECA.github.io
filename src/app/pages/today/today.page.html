@@ -193,16 +193,20 @@
 
       <!-- Unchained knots section -->
       <div *ngIf="unchainedKnots.length" class="unchained-section">
-        <div class="section-header">
-          <span class="section-title">🔗 Sin cadena</span>
+        <div class="section-header" role="button" style="cursor:pointer; user-select:none;"
+             [attr.aria-expanded]="!unchainedCollapsed"
+             (click)="toggleUnchained()">
+          <span class="section-title">{{ unchainedCollapsed ? '▸' : '▾' }} 🔗 Sin cadena</span>
           <span class="section-meta">{{ unchainedKnots.length }}</span>
         </div>
-        <app-knot-card
-          *ngFor="let k of unchainedKnots"
-          [knot]="k"
-          [quickEditHidden]="quickEditHidden"
-          (refresh)="render()">
-        </app-knot-card>
+        <ng-container *ngIf="!unchainedCollapsed">
+          <app-knot-card
+            *ngFor="let k of unchainedKnots"
+            [knot]="k"
+            [quickEditHidden]="quickEditHidden"
+            (refresh)="render()">
+          </app-knot-card>
+        </ng-container>
       </div>
 
     </ng-container><!-- end viewMode === 'chain' -->

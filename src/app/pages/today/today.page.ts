@@ -245,6 +245,13 @@ export class TodayPage implements OnInit, OnDestroy {
     this.quickEditHidden = localStorage.getItem('nudos_ui_quick_edit_hidden_v1') === '1';
   }
 
+  unchainedCollapsed = localStorage.getItem('nudos_ui_unchained_collapsed') === '1';
+
+  toggleUnchained(): void {
+    this.unchainedCollapsed = !this.unchainedCollapsed;
+    localStorage.setItem('nudos_ui_unchained_collapsed', this.unchainedCollapsed ? '1' : '0');
+  }
+
   setViewMode(mode: 'list' | 'chain'): void {
     this.viewMode = mode;
     localStorage.setItem('nudos_ui_view_mode', mode);
