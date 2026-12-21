@@ -79,6 +79,10 @@ export class ChainViewComponent {
     return visibleIds ? knots.filter(k => visibleIds.has(k.id)) : knots;
   }
 
+  trackById(_index: number, item: { id: string }): string {
+    return item.id;
+  }
+
   isSelected(id: string): boolean {
     return this.selectedIds.has(id);
   }

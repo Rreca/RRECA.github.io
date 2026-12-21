@@ -1,5 +1,5 @@
 <div class="chain-view">
-  <div *ngFor="let chain of chains" class="chain-timeline">
+  <div *ngFor="let chain of chains; trackBy: trackById" class="chain-timeline">
     <div class="chain-header">
       <h3 class="chain-name chain-toggle"
           role="button"
@@ -25,17 +25,21 @@
          cdkDropList
          [cdkDropListData]="getKnots(chain.id)"
          (cdkDropListDropped)="onDrop(chain.id, $event)">
-      <div *ngFor="let knot of getKnots(chain.id); let i = index; let last = last"
+      <div *ngFor="let knot of getKnots(chain.id); let last = last; trackBy: trackById"
            cdkDrag
            [cdkDragDisabled]="getKnots(chain.id).length < 2"
            [ngClass]="'timeline-node state-' + getNodeState(knot, chain.id)"
            (click)="onNodeTap(knot.id)">
         <div class="node-row">
-          <input *ngIf="getKnots(chain.id).length > 1" type="checkbox"
-                 [attr.aria-label]="'Seleccionar para reordenar: ' + knot.title"
-                 [checked]="isSelected(knot.id)"
-                 (click)="$event.stopPropagation()"
-                 (change)="toggleSelected(knot.id)">
+          <button *ngIf="getKnots(chain.id).length > 1"
+                  type="button"
+                  class="task-selection"
+                  role="checkbox"
+                  [attr.aria-label]="'Seleccionar para reordenar: ' + knot.title"
+                  [attr.aria-checked]="isSelected(knot.id)"
+                  (click)="$event.stopPropagation(); toggleSelected(knot.id)">
+            <span aria-hidden="true">{{ isSelected(knot.id) ? '✓' : '' }}</span>
+          </button>
           <!-- Drag handle: only visible if chain has 2+ knots -->
           <span *ngIf="getKnots(chain.id).length >= 2"
                 class="drag-handle"

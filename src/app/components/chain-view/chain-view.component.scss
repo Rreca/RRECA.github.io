@@ -65,6 +65,32 @@
   padding-left: 8px;
 }
 
+.task-selection {
+  flex: 0 0 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: transparent;
+  color: var(--ion-color-primary, #3880ff);
+  touch-action: manipulation;
+
+  span {
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    font-weight: 700;
+  }
+
+  &[aria-checked='true'] span {
+    background: var(--ion-color-primary, #3880ff);
+    color: var(--ion-color-primary-contrast, #fff);
+  }
+}
+
 .timeline-node {
   cursor: pointer;
 }
