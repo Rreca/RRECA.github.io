@@ -21,6 +21,16 @@ import { KnotDetailModalComponent } from '../knot-detail-modal/knot-detail-modal
 })
 export class ChainViewComponent {
   @Input() chains: Chain[] = [];
+  @Input() set visibleKnotIds(ids: ReadonlySet<string>) {
+    this.visibleIds = ids;
+    for (const id of this.selectedIds) {
+      if (!ids.has(id)) this.selectedIds.delete(id);
+    }
+  }
+
+  private visibleIds?: ReadonlySet<string>;
+  private selectedIds = new Set<string>();
+
   @Output() knotTapped = new EventEmitter<string>();
   @Output() refresh = new EventEmitter<void>();
 
@@ -64,7 +74,58 @@ export class ChainViewComponent {
   }
 
   getKnots(chainId: string): Knot[] {
-    return this.chainService.getChainKnots(chainId);
+    const knots = this.chainService.getChainKnots(chainId);
+    const visibleIds = this.visibleIds;
+    return visibleIds ? knots.filter(k => visibleIds.has(k.id)) : knots;
+  }
+
+  isSelected(id: string): boolean {
+    return this.selectedIds.has(id);
+  }
+
+  toggleSelected(id: string): void {
+    if (!this.selectedIds.delete(id)) this.selectedIds.add(id);
+  }
+
+  canMove(chainId: string, direction: -1 | 1): boolean {
+    const knots = this.getKnots(chainId);
+    return knots.some((k, i) => this.isSelected(k.id) &&
+      knots[i + direction] && !this.isSelected(knots[i + direction].id));
+  }
+
+  moveSelected(chainId: string, direction: -1 | 1): void {
+    const ids = this.getKnots(chainId).map(k => k.id);
+    let changed = false;
+    for (let i = direction === -1 ? 1 : ids.length - 2;
+         i >= 0 && i < ids.length; i -= direction) {
+      const adjacent = i + direction;
+      if (this.isSelected(ids[i]) && !this.isSelected(ids[adjacent])) {
+        [ids[i], ids[adjacent]] = [ids[adjacent], ids[i]];
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.chainService.reorderVisibleKnots(chainId, ids);
+      this.refresh.emit();
+    }
+  }
+
+  async confirmDelete(chain: Chain): Promise<void> {
+    const alert = await this.alertController.create({
+      header: 'Eliminar cadena',
+      message: 'Las tareas se conservarán y quedarán sin cadena.',
+      buttons: [
+        { text: 'Cancelar', role: 'cancel' },
+        { text: 'Eliminar', role: 'destructive', handler: () => {
+          for (const knot of this.chainService.getChainKnots(chain.id)) {
+            this.selectedIds.delete(knot.id);
+          }
+          this.chainService.deleteChain(chain.id);
+          this.refresh.emit();
+        } },
+      ],
+    });
+    await alert.present();
   }
 
   async onNodeTap(knotId: string): Promise<void> {
@@ -127,7 +188,14 @@ export class ChainViewComponent {
   onDrop(chainId: string, event: CdkDragDrop<Knot[]>): void {
     if (event.previousIndex === event.currentIndex) return;
     try {
-      this.chainService.reorderKnot(chainId, event.previousIndex, event.currentIndex);
+      if (this.visibleIds) {
+        const ids = this.getKnots(chainId).map(k => k.id);
+        const [moved] = ids.splice(event.previousIndex, 1);
+        ids.splice(event.currentIndex, 0, moved);
+        this.chainService.reorderVisibleKnots(chainId, ids);
+      } else {
+        this.chainService.reorderKnot(chainId, event.previousIndex, event.currentIndex);
+      }
       this.refresh.emit();
     } catch (err: any) {
       // Revert handled by Angular re-render from refresh

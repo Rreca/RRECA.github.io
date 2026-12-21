@@ -58,6 +58,7 @@ export class TodayPage implements OnInit, OnDestroy {
   viewMode: 'list' | 'chain' = 'list';
   chains: Chain[] = [];
   unchainedKnots: Knot[] = [];
+  visibleChainKnotIds = new Set<string>();
 
   doingKnot: Knot | null = null;
   unlockables: Knot[] = [];
@@ -105,11 +106,7 @@ export class TodayPage implements OnInit, OnDestroy {
     this.loadViewModePref();
     this.sub = this.store.knots$.subscribe(() => this.render());
     this.filterSub = this.ctx.filter$.subscribe(() => this.render());
-    this.chainSub = this.chainService.chains$.subscribe((chains: Chain[]) => {
-      this.chains = [...chains]
-        .filter(c => this.chainService.getChainSize(c.id) > 0)
-        .sort((a, b) => b.createdAt - a.createdAt);
-    });
+    this.chainSub = this.chainService.chains$.subscribe(() => this.render());
 
     // Listen for first done of the day
     this.firstTouchSub = this.rules.firstTouchOfDay$.subscribe(() => {
@@ -191,9 +188,10 @@ export class TodayPage implements OnInit, OnDestroy {
     // Compute unchained knots for chain view
     this.unchainedKnots = visible.filter(k => !k.chainId);
 
-    // Refresh chains (filter out any that became empty)
+    this.visibleChainKnotIds = new Set(visible.filter(k => k.chainId).map(k => k.id));
+    const visibleChainIds = new Set(visible.map(k => k.chainId));
     this.chains = this.chainService.getChains()
-      .filter(c => this.chainService.getChainSize(c.id) > 0)
+      .filter(c => visibleChainIds.has(c.id))
       .sort((a, b) => b.createdAt - a.createdAt);
   }
 

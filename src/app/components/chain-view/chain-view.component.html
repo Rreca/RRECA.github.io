@@ -1,13 +1,24 @@
 <div class="chain-view">
   <div *ngFor="let chain of chains" class="chain-timeline">
-    <h3 class="chain-name chain-toggle"
-        role="button"
-        [attr.aria-expanded]="!isCollapsed(chain.id)"
-        (click)="toggleCollapse(chain.id)">
-      <span class="chain-arrow">{{ isCollapsed(chain.id) ? '▸' : '▾' }}</span>
-      <span class="chain-title-text">{{ chain.name }}</span>
-      <span class="chain-count">{{ getDoneCount(chain.id) }}/{{ getKnots(chain.id).length }}</span>
-    </h3>
+    <div class="chain-header">
+      <h3 class="chain-name chain-toggle"
+          role="button"
+          [attr.aria-expanded]="!isCollapsed(chain.id)"
+          (click)="toggleCollapse(chain.id)">
+        <span class="chain-arrow">{{ isCollapsed(chain.id) ? '▸' : '▾' }}</span>
+        <span class="chain-title-text">{{ chain.name }}</span>
+        <span class="chain-count">{{ getDoneCount(chain.id) }}/{{ getKnots(chain.id).length }}</span>
+      </h3>
+      <ion-button size="small" fill="clear" color="danger"
+                  [attr.aria-label]="'Eliminar cadena ' + chain.name"
+                  (click)="confirmDelete(chain)">Eliminar</ion-button>
+    </div>
+    <div *ngIf="!isCollapsed(chain.id) && getKnots(chain.id).length > 1" class="chain-order-actions">
+      <ion-button size="small" fill="outline" [disabled]="!canMove(chain.id, -1)"
+                  (click)="moveSelected(chain.id, -1)">Subir</ion-button>
+      <ion-button size="small" fill="outline" [disabled]="!canMove(chain.id, 1)"
+                  (click)="moveSelected(chain.id, 1)">Bajar</ion-button>
+    </div>
     <div *ngIf="!isCollapsed(chain.id)"
          class="timeline-container"
          [ngClass]="{ 'completed-chain': isAllDone(chain.id) }"
@@ -20,6 +31,11 @@
            [ngClass]="'timeline-node state-' + getNodeState(knot, chain.id)"
            (click)="onNodeTap(knot.id)">
         <div class="node-row">
+          <input *ngIf="getKnots(chain.id).length > 1" type="checkbox"
+                 [attr.aria-label]="'Seleccionar para reordenar: ' + knot.title"
+                 [checked]="isSelected(knot.id)"
+                 (click)="$event.stopPropagation()"
+                 (change)="toggleSelected(knot.id)">
           <!-- Drag handle: only visible if chain has 2+ knots -->
           <span *ngIf="getKnots(chain.id).length >= 2"
                 class="drag-handle"

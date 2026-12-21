@@ -101,6 +101,24 @@ export class ChainService {
     this.storeService.logEvent('CHAIN_REORDERED', { chainId, fromIndex, toIndex });
   }
 
+  reorderVisibleKnots(chainId: string, orderedIds: readonly string[]): void {
+    const knots = this.getChainKnots(chainId);
+    const visibleIds = new Set(orderedIds);
+    if (visibleIds.size !== orderedIds.length ||
+        knots.filter(k => visibleIds.has(k.id)).length !== orderedIds.length) {
+      throw new Error('El orden contiene tareas que no corresponden a esta cadena.');
+    }
+
+    let visibleIndex = 0;
+    knots.forEach((knot, index) => {
+      const id = visibleIds.has(knot.id) ? orderedIds[visibleIndex++] : knot.id;
+      if (this.storeService.getKnotById(id)?.chainOrder !== index) {
+        this.storeService.updateKnot({ id, chainOrder: index });
+      }
+    });
+    this.storeService.logEvent('CHAIN_REORDERED', { chainId });
+  }
+
   removeKnotFromChain(knotId: string): void {
     const knot = this.storeService.getKnotById(knotId);
     if (!knot) {

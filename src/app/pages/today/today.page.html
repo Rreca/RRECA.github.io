@@ -188,6 +188,7 @@
       <app-chain-view
         *ngIf="chains.length"
         [chains]="chains"
+        [visibleKnotIds]="visibleChainKnotIds"
         (refresh)="render()">
       </app-chain-view>
 
