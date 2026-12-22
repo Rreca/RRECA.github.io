@@ -17,6 +17,8 @@ export interface TimerCancelledEvent {
 
 export interface TimerStateResult {
   running: boolean;
+  knotId?: string;
+  endAt?: number;
   remainingSeconds: number;
   totalSeconds: number;
   title: string;
@@ -36,6 +38,7 @@ export interface TimerPluginInterface {
   stop(): Promise<void>;
   getState(): Promise<TimerStateResult>;
   consumePendingFocus(): Promise<PendingFocusResult>;
+  addListener(eventName: 'timerStarted', callback: () => void): Promise<{ remove: () => Promise<void> }>;
   addListener(
     eventName: 'timerFinished',
     callback: (event: TimerFinishedEvent) => void

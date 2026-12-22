@@ -41,6 +41,12 @@ public class NudosWidget extends AppWidgetProvider {
         }
     }
 
+    static void refresh(Context context) {
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        int[] ids = manager.getAppWidgetIds(new ComponentName(context, NudosWidget.class));
+        new NudosWidget().onUpdate(context, manager, ids);
+    }
+
     private RemoteViews buildRemoteViews(Context context) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_nudos);
         WidgetDataModel data = WidgetDataParser.parse(context);
@@ -63,7 +69,10 @@ public class NudosWidget extends AppWidgetProvider {
         dateStr = dateStr.substring(0, 1).toUpperCase() + dateStr.substring(1);
         views.setTextViewText(R.id.txt_date, dateStr);
 
-        if (!data.isValid) {
+        TimerForegroundService timer = TimerForegroundService.active();
+        views.setViewVisibility(R.id.timer_active, timer == null ? View.GONE : View.VISIBLE);
+        if (timer == null) views.setChronometer(R.id.timer_countdown, 0, null, false);
+        if (!data.isValid && timer == null) {
             // Hide normal sections, show empty state
             views.setViewVisibility(R.id.txt_current_title, View.GONE);
             views.setViewVisibility(R.id.txt_next_step, View.GONE);
@@ -92,7 +101,31 @@ public class NudosWidget extends AppWidgetProvider {
         views.setViewVisibility(R.id.progress_bar, View.VISIBLE);
         views.setViewVisibility(R.id.txt_next_unlockable_title, View.VISIBLE);
 
-        renderCurrentKnotSection(context, views, data);
+        if (timer == null) {
+            renderCurrentKnotSection(context, views, data);
+        } else {
+            views.setViewVisibility(R.id.btn_start_timer, View.GONE);
+            views.setTextViewText(R.id.txt_current_title, timer.getTitle());
+            views.setViewVisibility(R.id.txt_next_step, View.GONE);
+            if (data.currentKnot != null && data.currentKnot.id.equals(timer.getKnotId())
+                    && data.currentKnot.nextStep != null) {
+                views.setTextViewText(R.id.txt_next_step, data.currentKnot.nextStep);
+                views.setViewVisibility(R.id.txt_next_step, View.VISIBLE);
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 24) {
+                views.setChronometerCountDown(R.id.timer_countdown, true);
+                views.setChronometer(R.id.timer_countdown, timer.getDeadline(), null, true);
+            } else {
+                views.setTextViewText(R.id.timer_countdown, String.format(Locale.ROOT, "%02d:%02d", timer.getRemainingSeconds() / 60, timer.getRemainingSeconds() % 60));
+            }
+            Intent focus = new Intent(context, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    .putExtra("open_focus", true).putExtra("knot_id", timer.getKnotId());
+            PendingIntent open = PendingIntent.getActivity(context, 302, focus,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            views.setOnClickPendingIntent(R.id.timer_active, open);
+            views.setOnClickPendingIntent(R.id.timer_countdown, open);
+        }
         renderProgressSection(views, data);
         renderNextUnlockableSection(context, views, data);
 

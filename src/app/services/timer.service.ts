@@ -23,6 +23,7 @@ export class TimerService {
   });
   readonly state$ = this.stateSubject.asObservable();
 
+  private revision = 0;
   private tickSub: Subscription | null = null;
 
   constructor(
@@ -32,6 +33,7 @@ export class TimerService {
   ) {
     TimerPlugin.addListener('timerFinished', (_event) => {
       this.zone.run(() => {
+        this.revision++;
         this.stopTick();
         this.stateSubject.next({
           ...this.stateSubject.value,
@@ -42,10 +44,13 @@ export class TimerService {
     });
     TimerPlugin.addListener('timerCancelled', (event) => {
       this.zone.run(() => {
+        this.revision++;
         this.stopTick();
         this.stateSubject.next({
           ...this.stateSubject.value,
           running: false,
+          endAt: 0,
+          knotId: null,
           secondsLeft: event.remainingSeconds,
         });
       });
@@ -53,6 +58,7 @@ export class TimerService {
 
     // Sync with native timer state when app resumes (e.g. opened from widget/notification)
     if (this.platform.is('android')) {
+      TimerPlugin.addListener('timerStarted', () => this.syncNativeState());
       this.platform.resume.subscribe(() => this.syncNativeState());
       // Also sync on first load
       this.syncNativeState();
@@ -62,13 +68,15 @@ export class TimerService {
   /** Sync local state with running native timer (e.g. started from widget) */
   private async syncNativeState(): Promise<void> {
     try {
+      const revision = ++this.revision;
       const native = await TimerPlugin.getState();
+      if (revision !== this.revision) return;
       this.zone.run(() => {
-        if (native.running && !this.stateSubject.value.running) {
-          const endAt = Date.now() + native.remainingSeconds * 1000;
+        if (native.running) {
+          const endAt = native.endAt ?? Date.now() + native.remainingSeconds * 1000;
           this.stateSubject.next({
             running: true,
-            knotId: this.stateSubject.value.knotId, // preserve if known
+            knotId: native.knotId ?? this.stateSubject.value.knotId,
             endAt,
             secondsLeft: native.remainingSeconds,
             totalSeconds: native.totalSeconds,
@@ -97,7 +105,9 @@ export class TimerService {
 
   /** minutes: cantidad de minutos a cronometrar (default 5) */
   start(knotId: string, minutes = 5): void {
-    this.stop('NEW_START');
+    if (this.snapshot.running) return;
+    this.revision++;
+    this.stopTick();
     const totalSeconds = minutes * 60;
     const endAt = Date.now() + totalSeconds * 1000;
 
@@ -105,13 +115,15 @@ export class TimerService {
     this.store.logEvent('TIMER_5MIN_START', { knotId, minutes });
 
     const knot = this.store.getKnotById(knotId);
-    TimerPlugin.start({ seconds: minutes * 60, title: knot?.title ?? 'Timer de enfoque', knotId });
+    TimerPlugin.start({ seconds: totalSeconds, title: knot?.title ?? 'Timer de enfoque', knotId })
+      .catch(() => { if (this.platform.is('android')) void this.syncNativeState(); });
 
     // Tick local para actualizar la UI (la alarma real la maneja el nativo)
     this.tickSub = interval(500).subscribe(() => this.tick());
   }
 
   stop(reason = 'STOP'): void {
+    this.revision++;
     this.stopTick();
 
     if (this.stateSubject.value.running) {

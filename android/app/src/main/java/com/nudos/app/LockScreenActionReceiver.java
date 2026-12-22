@@ -39,9 +39,8 @@ public class LockScreenActionReceiver extends BroadcastReceiver {
             svc.putExtra("title", title == null || title.isEmpty() ? "Timer de enfoque" : title);
             svc.putExtra("knot_id", knotId);
             try {
-                context.startForegroundService(svc);
-                LockScreenNotifier.enqueue(context, "START", knotId);
-                LockScreenNotifier.applyStartLocally(context, knotId, title == null ? "" : title);
+                svc.putExtra("external_start", true);
+                androidx.core.content.ContextCompat.startForegroundService(context, svc);
             } catch (Exception e) {
                 // Android puede bloquear el inicio desde segundo plano: abrir la app como alternativa
                 Log.w(TAG, "No se pudo iniciar el timer desde la notificación", e);

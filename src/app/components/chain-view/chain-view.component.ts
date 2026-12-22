@@ -123,6 +123,7 @@ export class ChainViewComponent {
   async openTimer(knotId: string, event: Event): Promise<void> {
     event.stopPropagation();
     this.timerService.start(knotId);
+    knotId = this.timerService.snapshot.knotId ?? knotId;
     const modal = await this.modalController.create({
       component: FocusTimerModalComponent,
       componentProps: { knotId },

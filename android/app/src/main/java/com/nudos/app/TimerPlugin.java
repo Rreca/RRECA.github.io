@@ -40,9 +40,6 @@ public class TimerPlugin extends Plugin {
             return;
         }
 
-        // Stop any existing timer first
-        stopService();
-
         // Start foreground service
         Intent intent = new Intent(getContext(), TimerForegroundService.class);
         intent.putExtra("seconds", seconds);
@@ -51,7 +48,7 @@ public class TimerPlugin extends Plugin {
         if (knotId != null && !knotId.isEmpty()) {
             intent.putExtra("knot_id", knotId);
         }
-        getContext().startForegroundService(intent);
+        androidx.core.content.ContextCompat.startForegroundService(getContext(), intent);
 
         call.resolve();
     }
@@ -68,6 +65,8 @@ public class TimerPlugin extends Plugin {
         TimerForegroundService service = TimerForegroundService.getInstance();
         if (service != null && service.isRunning()) {
             data.put("running", true);
+            data.put("knotId", service.getKnotId());
+            data.put("endAt", System.currentTimeMillis() + service.getRemainingMillis());
             data.put("remainingSeconds", service.getRemainingSeconds());
             data.put("totalSeconds", service.getTotalSeconds());
             data.put("title", service.getTitle());
@@ -105,6 +104,10 @@ public class TimerPlugin extends Plugin {
     }
 
     // Called from TimerForegroundService via static reference
+    public void fireTimerStarted() {
+        notifyListeners("timerStarted", new JSObject());
+    }
+
     public void fireTimerFinished(int elapsedSeconds, String title) {
         JSObject data = new JSObject();
         data.put("elapsedSeconds", elapsedSeconds);

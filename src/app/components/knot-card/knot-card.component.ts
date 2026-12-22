@@ -224,7 +224,7 @@ export class KnotCardComponent implements OnInit {
   async openFocusModal(): Promise<void> {
     const m = await this.modal.create({
       component: FocusTimerModalComponent,
-      componentProps: { knotId: this.knot.id },
+      componentProps: { knotId: this.timer.snapshot.knotId ?? this.knot.id },
     });
     await m.present();
     await m.onDidDismiss();

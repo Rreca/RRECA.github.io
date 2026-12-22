@@ -60,8 +60,6 @@ export class TabsComponent implements OnInit, OnDestroy {
         this.timerRunning = s.running;
         if (s.running) {
           this.timerLabel = `⏱ ${this.timer.formatTime(s.secondsLeft)}`;
-          // Auto-open focus if timer started from outside (widget/notification)
-          this.tryOpenFocusForRunningTimer(s.knotId);
         }
       }),
       this.store.knots$.subscribe(() => {
@@ -142,18 +140,6 @@ export class TabsComponent implements OnInit, OnDestroy {
 
   private focusAlreadyOpened = false;
 
-  /** Called from timer state subscription when timer is running */
-  private tryOpenFocusForRunningTimer(knotId: string | null): void {
-    if (this.focusAlreadyOpened) return;
-    if (!this.platform.is('android')) return;
-    // knotId null = synced from native (widget/notification start), not from local timer.start()
-    // In that case, autoOpenFocusIfTimerRunning will handle it via setTimeout
-    // If knotId is set, it was started locally — the UI already handles the modal
-    if (knotId) return;
-    // Trigger the auto-open check
-    this.autoOpenFocusIfTimerRunning();
-  }
-
   private async autoOpenFocusIfTimerRunning(): Promise<void> {
     if (this.focusAlreadyOpened) return;
     try {
@@ -162,7 +148,7 @@ export class TabsComponent implements OnInit, OnDestroy {
         // Timer is running natively — find the knot and open focus modal
         // First try pending focus intent for the knot ID
         const pending = await TimerPlugin.consumePendingFocus();
-        let knotId = pending.pending ? pending.knotId : null;
+        let knotId = state.knotId ?? (pending.pending ? pending.knotId : null);
 
         // If no pending intent, try to find the DOING knot
         if (!knotId) {

@@ -1,16 +1,8 @@
 package com.nudos.app;
 
 import android.app.Activity;
-import android.content.Context;
 import android.content.Intent;
-import android.media.RingtoneManager;
-import android.net.Uri;
-import android.media.Ringtone;
-import android.widget.Toast;
 import androidx.core.content.ContextCompat;
-import android.os.VibrationEffect;
-import android.os.Vibrator;
-import android.os.VibratorManager;
 import android.util.Log;
 
 /**
@@ -26,6 +18,11 @@ public class TimerTrampolineActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (TimerForegroundService.active() != null) {
+            NudosWidget.refresh(this);
+            finish();
+            return;
+        }
         String knotId = getIntent().getStringExtra("knot_id");
 
         int seconds = getIntent().getIntExtra("seconds", 300);
@@ -37,6 +34,7 @@ public class TimerTrampolineActivity extends Activity {
         Log.d(TAG, "Starting timer: " + seconds + "s, title=" + title);
 
         Intent serviceIntent = new Intent(this, TimerForegroundService.class);
+        serviceIntent.putExtra("external_start", true);
         serviceIntent.putExtra("seconds", seconds);
         serviceIntent.putExtra("title", title);
         serviceIntent.putExtra("knot_id", knotId);
@@ -55,45 +53,6 @@ public class TimerTrampolineActivity extends Activity {
             return;
         }
 
-        Toast.makeText(this, "Temporizador iniciado · " + title, Toast.LENGTH_SHORT).show();
-        vibrateShort();
-        playStartSound();
-        if (knotId != null && !knotId.isEmpty()) {
-            LockScreenNotifier.enqueue(this, "START", knotId);
-            LockScreenNotifier.applyStartLocally(this, knotId, title);
-            LockScreenNotifier.refresh(this);
-            LockScreenPlugin plugin = LockScreenPlugin.getInstance();
-            if (plugin != null) plugin.notifyPending();
-        }
         finish();
-    }
-
-    private void vibrateShort() {
-        try {
-            Vibrator vibrator;
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                VibratorManager vm = (VibratorManager) getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
-                vibrator = vm.getDefaultVibrator();
-            } else {
-                vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
-            }
-            if (android.os.Build.VERSION.SDK_INT >= 26 && vibrator != null && vibrator.hasVibrator()) {
-                vibrator.vibrate(VibrationEffect.createOneShot(80, VibrationEffect.DEFAULT_AMPLITUDE));
-            }
-        } catch (Exception e) {
-            Log.w(TAG, "Vibration failed", e);
-        }
-    }
-
-    private void playStartSound() {
-        try {
-            Uri sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-            Ringtone ringtone = RingtoneManager.getRingtone(this, sound);
-            if (ringtone != null) {
-                ringtone.play();
-            }
-        } catch (Exception e) {
-            Log.w(TAG, "Start sound failed", e);
-        }
     }
 }

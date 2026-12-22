@@ -11,6 +11,7 @@ import android.media.AudioAttributes;
 import android.net.Uri;
 import android.os.CountDownTimer;
 import android.os.IBinder;
+import android.os.SystemClock;
 import android.util.Log;
 
 import androidx.core.app.NotificationCompat;
@@ -24,14 +25,15 @@ public class TimerForegroundService extends Service {
     private static final int COMPLETION_NOTIFICATION_ID = 1002;
 
     private static TimerPlugin pluginInstance;
-    private static TimerForegroundService instance;
+    private static volatile TimerForegroundService instance;
 
     private CountDownTimer countDownTimer;
     private int totalSeconds;
     private int remainingSeconds;
     private String title;
     private String knotId;
-    private boolean running;
+    private volatile boolean running;
+    private long deadline;
 
     public static void setPluginInstance(TimerPlugin instance) {
         pluginInstance = instance;
@@ -50,7 +52,19 @@ public class TimerForegroundService extends Service {
     }
 
     public int getRemainingSeconds() {
-        return remainingSeconds;
+        return (int) ((getRemainingMillis() + 999) / 1000);
+    }
+
+    public long getRemainingMillis() {
+        return Math.max(0L, deadline - SystemClock.elapsedRealtime());
+    }
+
+    public long getDeadline() { return deadline; }
+    public String getKnotId() { return knotId; }
+
+    public static TimerForegroundService active() {
+        TimerForegroundService timer = instance;
+        return timer != null && timer.running ? timer : null;
     }
 
     public int getTotalSeconds() {
@@ -70,7 +84,12 @@ public class TimerForegroundService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent == null) {
+        // Android serializes start commands on the main thread, including rapid widget taps.
+        if (running) {
+            if (pluginInstance != null) pluginInstance.fireTimerStarted();
+            return START_NOT_STICKY;
+        }
+        if (intent == null || intent.getIntExtra("seconds", 0) <= 0) {
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -82,6 +101,7 @@ public class TimerForegroundService extends Service {
         }
         knotId = intent.getStringExtra("knot_id");
 
+        deadline = SystemClock.elapsedRealtime() + seconds * 1000L;
         totalSeconds = seconds;
         remainingSeconds = seconds;
 
@@ -96,11 +116,12 @@ public class TimerForegroundService extends Service {
             countDownTimer.cancel();
         }
 
-        countDownTimer = new CountDownTimer(seconds * 1000L, 1000) {
+        countDownTimer = new CountDownTimer(getRemainingMillis(), 1000) {
             @Override
             public void onTick(long millisUntilFinished) {
-                remainingSeconds = (int) (millisUntilFinished / 1000);
+                remainingSeconds = getRemainingSeconds();
                 updateNotification(remainingSeconds);
+                if (android.os.Build.VERSION.SDK_INT < 24) NudosWidget.refresh(TimerForegroundService.this);
             }
 
             @Override
@@ -109,6 +130,14 @@ public class TimerForegroundService extends Service {
             }
         };
         countDownTimer.start();
+        if (intent.getBooleanExtra("external_start", false) && knotId != null) {
+            LockScreenNotifier.enqueue(this, "START", knotId);
+            LockScreenNotifier.applyStartLocally(this, knotId, title);
+            LockScreenPlugin plugin = LockScreenPlugin.getInstance();
+            if (plugin != null) plugin.notifyPending();
+        }
+        NudosWidget.refresh(this);
+        if (pluginInstance != null) pluginInstance.fireTimerStarted();
 
         // La notificación de pantalla de bloqueo oculta el botón de iniciar mientras corre el timer
         LockScreenNotifier.refresh(this);
@@ -121,6 +150,7 @@ public class TimerForegroundService extends Service {
         super.onDestroy();
         running = false;
         instance = null;
+        NudosWidget.refresh(this);
 
         if (countDownTimer != null) {
             countDownTimer.cancel();
@@ -141,6 +171,7 @@ public class TimerForegroundService extends Service {
     }
 
     private void createNotificationChannel() {
+        if (android.os.Build.VERSION.SDK_INT < 26) return;
         NotificationChannel channel = new NotificationChannel(
                 CHANNEL_ID,
                 "Timer de Enfoque",
@@ -229,6 +260,7 @@ public class TimerForegroundService extends Service {
 
     private void onTimerFinish() {
         // Post completion notification (sound + vibration handled by the channel)
+        running = false;
         postCompletionNotification();
 
         // Notify plugin

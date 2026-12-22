@@ -148,6 +148,31 @@
             android:clickable="true"
             android:focusable="true"
             android:visibility="gone" />
+        <LinearLayout
+            android:id="@+id/timer_active"
+            android:layout_width="84dp"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:background="#08765B"
+            android:clickable="true"
+            android:focusable="true"
+            android:visibility="gone">
+            <Chronometer
+                android:id="@+id/timer_countdown"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:textColor="@android:color/white"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="En foco"
+                android:textColor="@android:color/white"
+                android:textSize="13sp" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- Empty state fallback (hidden by default, shown when no data) -->
