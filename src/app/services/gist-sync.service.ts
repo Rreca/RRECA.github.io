@@ -3,6 +3,8 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { StoreService } from './store.service';
 import { Knot } from '../models/knot.model';
+import { ChainService } from './chain.service';
+import { Chain } from '../models/chain.model';
 
 const GIST_KEYS = {
   token: 'nudos_gist_token_v1',
@@ -11,6 +13,7 @@ const GIST_KEYS = {
 };
 
 interface GistFile {
+  truncated?: boolean;
   content?: string;
   raw_url?: string;
 }
@@ -23,11 +26,12 @@ interface CloudPayload {
   version: number;
   updatedAt: number;
   knots: Knot[];
+  chains?: Chain[];
 }
 
 @Injectable({ providedIn: 'root' })
 export class GistSyncService {
-  constructor(private http: HttpClient, private store: StoreService) {}
+  constructor(private http: HttpClient, private store: StoreService, private chainService: ChainService) {}
 
   // ─── Config ──────────────────────────────────────────────────────────────
 
@@ -78,7 +82,7 @@ export class GistSyncService {
     if (!file) throw new Error(`No existe ${GIST_KEYS.filename} en ese Gist.`);
 
     let content = file.content;
-    if (!content && file.raw_url) {
+    if ((!content || file.truncated) && file.raw_url) {
       content = await firstValueFrom(
         this.http.get(file.raw_url, { responseType: 'text' })
       );
@@ -95,7 +99,8 @@ export class GistSyncService {
     if (!this.getToken()) throw new Error('Falta Token (scope: gist).');
 
     const localPayload: CloudPayload = {
-      version: 1,
+      version: 2,
+      chains: this.store.getChains(),
       updatedAt: Date.now(),
       knots: this.store.getKnots(),
     };
@@ -137,6 +142,17 @@ export class GistSyncService {
     if (!payload || !Array.isArray(payload.knots)) {
       throw new Error('Payload inválido (knots).');
     }
-    this.store.saveKnots(payload.knots);
+    if ((payload.version >= 2 || payload.chains !== undefined) && !Array.isArray(payload.chains)) {
+      throw new Error('Cadenas inválidas en Gist.');
+    }
+    // Older backups contain chain IDs and positions, but omit chain names.
+    const chains = new Map((payload.chains ?? this.store.getChains()).map(c => [c.id, c]));
+    for (const knot of payload.knots) {
+      const id = knot.chainId;
+      if (id && !chains.has(id)) {
+        chains.set(id, { id, name: 'Secuencia recuperada ' + (chains.size + 1), createdAt: knot.createdAt });
+      }
+    }
+    this.chainService.restoreChains([...chains.values()], payload.knots);
   }
 }

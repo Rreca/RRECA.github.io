@@ -185,11 +185,13 @@ export class TodayPage implements OnInit, OnDestroy {
     this.backlog = bl;
     this.updateMarquee();
 
-    // Compute unchained knots for chain view
-    this.unchainedKnots = visible.filter(k => !k.chainId);
+    const pending = visible.filter(k => k.status !== 'DONE');
+    this.unchainedKnots = pending.filter(k =>
+      !k.chainId && (filter === 'ALL' || this.ctx.getKnotContext(k) === filter));
 
-    this.visibleChainKnotIds = new Set(visible.filter(k => k.chainId).map(k => k.id));
-    const visibleChainIds = new Set(visible.map(k => k.chainId));
+    const chained = pending.filter(k => k.chainId);
+    this.visibleChainKnotIds = new Set(chained.map(k => k.id));
+    const visibleChainIds = new Set(chained.map(k => k.chainId));
     this.chains = this.chainService.getChains()
       .filter(c => visibleChainIds.has(c.id))
       .sort((a, b) => b.createdAt - a.createdAt);

@@ -216,6 +216,12 @@ export class ChainService {
 
   // ─── Integrity ──────────────────────────────────────────────────────────
 
+  restoreChains(chains: Chain[], knots: Knot[]): void {
+    this.saveChains(chains);
+    this.storeService.saveKnots(knots);
+    this.validateIntegrity();
+  }
+
   validateIntegrity(): void {
     const chains = this.getChains();
     const chainIds = new Set(chains.map(c => c.id));

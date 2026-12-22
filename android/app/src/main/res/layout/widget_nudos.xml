@@ -49,19 +49,6 @@
                 android:maxLines="1"
                 android:singleLine="true" />
 
-            <!-- Title + next step on the left, play button on the right (same row, so it never gets pushed out of the widget) -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical">
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
             <!-- Current knot title -->
             <TextView
                 android:id="@+id/txt_current_title"
@@ -88,11 +75,19 @@
                 android:ellipsize="end"
                 android:visibility="gone" />
 
-            </LinearLayout>
-
-            </LinearLayout>
-
         </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/btn_start_timer"
+            android:layout_width="68dp"
+            android:layout_height="match_parent"
+            android:padding="10dp"
+            android:src="@android:drawable/ic_media_play"
+            android:tint="@android:color/white"
+            android:background="@color/widget_progress_fill"
+            android:contentDescription="Iniciar temporizador"
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
 
         <!-- Right Section: Progress + Next Unlockable (weight 1) -->
         <LinearLayout

@@ -21,15 +21,7 @@ import { KnotDetailModalComponent } from '../knot-detail-modal/knot-detail-modal
 })
 export class ChainViewComponent {
   @Input() chains: Chain[] = [];
-  @Input() set visibleKnotIds(ids: ReadonlySet<string>) {
-    this.visibleIds = ids;
-    for (const id of this.selectedIds) {
-      if (!ids.has(id)) this.selectedIds.delete(id);
-    }
-  }
-
-  private visibleIds?: ReadonlySet<string>;
-  private selectedIds = new Set<string>();
+  @Input() visibleKnotIds?: ReadonlySet<string>;
 
   @Output() knotTapped = new EventEmitter<string>();
   @Output() refresh = new EventEmitter<void>();
@@ -69,49 +61,14 @@ export class ChainViewComponent {
     } catch { /* ignore */ }
   }
 
-  getDoneCount(chainId: string): number {
-    return this.getKnots(chainId).filter(k => k.status === 'DONE').length;
-  }
-
   getKnots(chainId: string): Knot[] {
     const knots = this.chainService.getChainKnots(chainId);
-    const visibleIds = this.visibleIds;
+    const visibleIds = this.visibleKnotIds;
     return visibleIds ? knots.filter(k => visibleIds.has(k.id)) : knots;
   }
 
   trackById(_index: number, item: { id: string }): string {
     return item.id;
-  }
-
-  isSelected(id: string): boolean {
-    return this.selectedIds.has(id);
-  }
-
-  toggleSelected(id: string): void {
-    if (!this.selectedIds.delete(id)) this.selectedIds.add(id);
-  }
-
-  canMove(chainId: string, direction: -1 | 1): boolean {
-    const knots = this.getKnots(chainId);
-    return knots.some((k, i) => this.isSelected(k.id) &&
-      knots[i + direction] && !this.isSelected(knots[i + direction].id));
-  }
-
-  moveSelected(chainId: string, direction: -1 | 1): void {
-    const ids = this.getKnots(chainId).map(k => k.id);
-    let changed = false;
-    for (let i = direction === -1 ? 1 : ids.length - 2;
-         i >= 0 && i < ids.length; i -= direction) {
-      const adjacent = i + direction;
-      if (this.isSelected(ids[i]) && !this.isSelected(ids[adjacent])) {
-        [ids[i], ids[adjacent]] = [ids[adjacent], ids[i]];
-        changed = true;
-      }
-    }
-    if (changed) {
-      this.chainService.reorderVisibleKnots(chainId, ids);
-      this.refresh.emit();
-    }
   }
 
   async confirmDelete(chain: Chain): Promise<void> {
@@ -121,9 +78,6 @@ export class ChainViewComponent {
       buttons: [
         { text: 'Cancelar', role: 'cancel' },
         { text: 'Eliminar', role: 'destructive', handler: () => {
-          for (const knot of this.chainService.getChainKnots(chain.id)) {
-            this.selectedIds.delete(knot.id);
-          }
           this.chainService.deleteChain(chain.id);
           this.refresh.emit();
         } },
@@ -192,7 +146,7 @@ export class ChainViewComponent {
   onDrop(chainId: string, event: CdkDragDrop<Knot[]>): void {
     if (event.previousIndex === event.currentIndex) return;
     try {
-      if (this.visibleIds) {
+      if (this.visibleKnotIds) {
         const ids = this.getKnots(chainId).map(k => k.id);
         const [moved] = ids.splice(event.previousIndex, 1);
         ids.splice(event.currentIndex, 0, moved);

@@ -18,8 +18,9 @@ export class WidgetBridgeService {
   }
 
   private pushWidgetData(knots: Knot[]): void {
-    const currentKnot = knots.find(k => k.status === 'DOING') ?? null;
-    const nextUnlockable = knots.find(k => k.status === 'UNLOCKABLE') ?? null;
+    const available = knots.filter(k => k.status === 'UNLOCKABLE');
+    const currentKnot = knots.find(k => k.status === 'DOING') ?? available.shift();
+    const nextUnlockable = available[0];
 
     const data: WidgetData = {
       currentKnot: currentKnot ? {
