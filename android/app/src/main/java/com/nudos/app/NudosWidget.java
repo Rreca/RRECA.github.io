@@ -114,13 +114,13 @@ public class NudosWidget extends AppWidgetProvider {
             views.setViewVisibility(R.id.btn_start_timer, View.VISIBLE);
             views.setContentDescription(R.id.btn_start_timer, "Iniciar temporizador para " + data.currentKnot.title);
             int timerSeconds = WidgetDataModel.computeTimerSeconds(data.currentKnot.estMinutes);
-            Intent timerIntent = new Intent(context, LockScreenActionReceiver.class);
-            timerIntent.setAction(LockScreenNotifier.ACTION_START);
+            Intent timerIntent = new Intent(context, TimerTrampolineActivity.class);
+            timerIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_HISTORY);
             timerIntent.putExtra("seconds", timerSeconds);
             timerIntent.putExtra("title", data.currentKnot.title);
             timerIntent.putExtra("knot_id", data.currentKnot.id);
-            PendingIntent timerPendingIntent = PendingIntent.getBroadcast(
-                    context, 1, timerIntent,
+            PendingIntent timerPendingIntent = PendingIntent.getActivity(
+                    context, 301, timerIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             views.setOnClickPendingIntent(R.id.btn_start_timer, timerPendingIntent);
         } else {

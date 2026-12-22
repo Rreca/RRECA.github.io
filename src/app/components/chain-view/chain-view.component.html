@@ -7,7 +7,7 @@
           (click)="toggleCollapse(chain.id)">
         <span class="chain-arrow">{{ isCollapsed(chain.id) ? '▸' : '▾' }}</span>
         <span class="chain-title-text">{{ chain.name }}</span>
-        <span class="chain-count">{{ getKnots(chain.id).length }} {{ getKnots(chain.id).length === 1 ? "pendiente" : "pendientes" }}</span>
+        <span class="chain-count">{{ getDoneCount(chain.id) }}/{{ getKnots(chain.id).length }}</span>
       </h3>
       <ion-button size="small" fill="clear" color="danger"
                   [attr.aria-label]="'Eliminar cadena ' + chain.name"

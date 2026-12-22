@@ -189,7 +189,7 @@ export class TodayPage implements OnInit, OnDestroy {
     this.unchainedKnots = pending.filter(k =>
       !k.chainId && (filter === 'ALL' || this.ctx.getKnotContext(k) === filter));
 
-    const chained = pending.filter(k => k.chainId);
+    const chained = visible.filter(k => k.chainId);
     this.visibleChainKnotIds = new Set(chained.map(k => k.id));
     const visibleChainIds = new Set(chained.map(k => k.chainId));
     this.chains = this.chainService.getChains()

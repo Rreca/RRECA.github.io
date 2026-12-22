@@ -77,26 +77,14 @@
 
         </LinearLayout>
 
-        <ImageButton
-            android:id="@+id/btn_start_timer"
-            android:layout_width="68dp"
-            android:layout_height="match_parent"
-            android:padding="10dp"
-            android:src="@android:drawable/ic_media_play"
-            android:tint="@android:color/white"
-            android:background="@color/widget_progress_fill"
-            android:contentDescription="Iniciar temporizador"
-            android:scaleType="fitCenter"
-            android:visibility="gone" />
-
-        <!-- Right Section: Progress + Next Unlockable (weight 1) -->
+        <!-- Progress and next task: Progress + Next Unlockable (weight 1) -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:orientation="vertical"
             android:gravity="center_vertical"
-            android:paddingStart="@dimen/widget_inner_padding">
+            android:paddingEnd="@dimen/widget_inner_padding">
 
             <!-- Progress fraction text -->
             <TextView
@@ -147,6 +135,19 @@
 
         </LinearLayout>
 
+        <TextView
+            android:id="@+id/btn_start_timer"
+            android:layout_width="76dp"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:background="@color/widget_progress_fill"
+            android:text="▶\nIniciar"
+            android:textStyle="bold"
+            android:textSize="16sp"
+            android:textColor="@android:color/white"
+            android:clickable="true"
+            android:focusable="true"
+            android:visibility="gone" />
     </LinearLayout>
 
     <!-- Empty state fallback (hidden by default, shown when no data) -->

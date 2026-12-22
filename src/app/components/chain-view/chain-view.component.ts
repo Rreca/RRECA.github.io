@@ -61,6 +61,10 @@ export class ChainViewComponent {
     } catch { /* ignore */ }
   }
 
+  getDoneCount(chainId: string): number {
+    return this.getKnots(chainId).filter(k => k.status === 'DONE').length;
+  }
+
   getKnots(chainId: string): Knot[] {
     const knots = this.chainService.getChainKnots(chainId);
     const visibleIds = this.visibleKnotIds;

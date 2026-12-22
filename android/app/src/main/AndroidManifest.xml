@@ -42,7 +42,8 @@
         <!-- Invisible trampoline Activity to start timer from widget -->
         <activity
             android:name=".TimerTrampolineActivity"
-            android:theme="@android:style/Theme.NoDisplay"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:excludeFromRecents="true"
             android:exported="false" />
 
