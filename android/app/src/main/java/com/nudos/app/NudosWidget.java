@@ -105,6 +105,10 @@ public class NudosWidget extends AppWidgetProvider {
             renderCurrentKnotSection(context, views, data);
         } else {
             views.setViewVisibility(R.id.btn_start_timer, View.GONE);
+            TimerPalette colors = TimerPalette.forTime(timer.getRemainingSeconds(), timer.getTotalSeconds());
+            views.setInt(R.id.timer_active, "setBackgroundColor", colors.background);
+            views.setTextColor(R.id.timer_countdown, colors.text);
+            views.setTextColor(R.id.timer_focus_label, colors.text);
             views.setTextViewText(R.id.txt_current_title, timer.getTitle());
             views.setViewVisibility(R.id.txt_next_step, View.GONE);
             if (data.currentKnot != null && data.currentKnot.id.equals(timer.getKnotId())

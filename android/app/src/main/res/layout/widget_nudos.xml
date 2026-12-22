@@ -154,7 +154,7 @@
             android:layout_height="match_parent"
             android:orientation="vertical"
             android:gravity="center"
-            android:background="#08765B"
+            android:background="#DCFCE7"
             android:clickable="true"
             android:focusable="true"
             android:visibility="gone">
@@ -163,14 +163,15 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center"
-                android:textColor="@android:color/white"
+                android:textColor="#15803D"
                 android:textSize="18sp"
                 android:textStyle="bold" />
             <TextView
+                android:id="@+id/timer_focus_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="En foco"
-                android:textColor="@android:color/white"
+                android:textColor="#15803D"
                 android:textSize="13sp" />
         </LinearLayout>
     </LinearLayout>

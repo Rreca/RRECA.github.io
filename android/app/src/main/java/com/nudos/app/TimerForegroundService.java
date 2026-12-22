@@ -119,9 +119,12 @@ public class TimerForegroundService extends Service {
         countDownTimer = new CountDownTimer(getRemainingMillis(), 1000) {
             @Override
             public void onTick(long millisUntilFinished) {
+                TimerPalette previous = TimerPalette.forTime(remainingSeconds, totalSeconds);
                 remainingSeconds = getRemainingSeconds();
                 updateNotification(remainingSeconds);
-                if (android.os.Build.VERSION.SDK_INT < 24) NudosWidget.refresh(TimerForegroundService.this);
+                if (android.os.Build.VERSION.SDK_INT < 24 || previous != TimerPalette.forTime(remainingSeconds, totalSeconds)) {
+                    NudosWidget.refresh(TimerForegroundService.this);
+                }
             }
 
             @Override
