@@ -23,7 +23,8 @@ public class TvLanPlugin extends Plugin {
     private static final boolean TV = "tv".equals(BuildConfig.FLAVOR);
     private static TvLanPlugin plugin;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private LanChannel server;
+    private volatile LanChannel server;
+    private TvDiscovery discovery;
     private boolean paired;
 
     @Override public void load() { plugin = this; }
@@ -54,7 +55,7 @@ public class TvLanPlugin extends Plugin {
         throw new java.io.IOException("Sin red local");
     }
 
-    private void serve(LanChannel channel) throws Exception {
+    private void serve(LanChannel channel, String saved) throws Exception {
         InetAddress ip = localAddress();
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
         store.load(null);
@@ -70,24 +71,41 @@ public class TvLanPlugin extends Plugin {
         }
         X509Certificate certificate = (X509Certificate) store.getCertificate(ALIAS);
         PrivateKey key = (PrivateKey) store.getKey(ALIAS, null);
-        channel.listen(ip, key, certificate);
+        channel.listen(ip, key, certificate, saved);
     }
 
     @PluginMethod public void listen(PluginCall call) {
         if (!TV) { call.reject("Solo TV"); return; }
         main.post(() -> {
             stopServer();
+            String saved = TvPairing.read(getContext());
+            TvPairing.pause(getContext(), false);
             class Listener implements LanChannel.Events {
                 final LanChannel channel = new LanChannel(this);
                 private void emit(String state, String data) {
                     main.post(() -> {
                         if (channel != server) return;
+                        if ("paired".equals(state) || "closed".equals(state)) stopDiscovery();
                         if ("paired".equals(state)) paired = true;
                         if ("closed".equals(state)) { server = null; paired = false; }
                         signal(state, data);
                     });
                 }
                 public void ready(String qr) { emit("qr", qr); }
+                public void waiting(String pin, int port) {
+                    main.post(() -> {
+                        if (server != channel || paired) return;
+                        discovery = new TvDiscovery(getContext());
+                        discovery.announce(pin, port);
+                        signal("waiting", "");
+                    });
+                }
+                public void remember(String value) throws java.io.IOException {
+                    synchronized (TvPairing.class) {
+                        if (server != channel) throw new java.io.IOException("Session closed");
+                        TvPairing.save(getContext(), value);
+                    }
+                }
                 public void phase(String step) { emit("handshake", step); }
                 public void connected() { emit("paired", ""); }
                 public void received(String value) { emit("board", value); }
@@ -96,7 +114,7 @@ public class TvLanPlugin extends Plugin {
             LanChannel channel = new Listener().channel;
             server = channel;
             new Thread(() -> {
-                try { serve(channel); }
+                try { serve(channel, saved); }
                 catch (Exception e) { android.util.Log.w("NudosTV", "No se pudo abrir el enlace", e); }
                 finally { channel.close(); }
             }, "NudosTV-listen").start();
@@ -115,8 +133,13 @@ public class TvLanPlugin extends Plugin {
     @PluginMethod public void share(PluginCall call) {
         if (TV) { call.reject("Solo celular"); return; }
         try {
+            boolean resume = Boolean.TRUE.equals(call.getBoolean("resume", false));
+            String saved = TvPairing.read(getContext());
+            if (resume != (saved != null)) { call.reject("Revisá el vínculo guardado."); return; }
+            TvPairing.pause(getContext(), false);
             Intent intent = new Intent(getContext(), TvShareService.class)
-                    .putExtra("qr", call.getString("qr")).putExtra("board", call.getObject("board").toString());
+                    .putExtra("resume", resume).putExtra("qr", call.getString("qr"))
+                    .putExtra("board", call.getObject("board").toString());
             ContextCompat.startForegroundService(getContext(), intent);
             call.resolve();
         } catch (Exception e) {
@@ -134,6 +157,9 @@ public class TvLanPlugin extends Plugin {
     @PluginMethod public void state(PluginCall call) {
         main.post(() -> {
             JSObject result = new JSObject();
+            result.put("tv", TV);
+            result.put("remembered", TvPairing.read(getContext()) != null);
+            result.put("paused", TvPairing.paused(getContext()));
             result.put("sharing", TvShareService.paired());
             result.put("phase", TvShareService.currentPhase());
             result.put("error", TvShareService.lastError());
@@ -141,7 +167,13 @@ public class TvLanPlugin extends Plugin {
         });
     }
 
+    private void stopDiscovery() {
+        if (discovery != null) discovery.stop();
+        discovery = null;
+    }
+
     private void stopServer() {
+        stopDiscovery();
         LanChannel old = server;
         server = null;
         paired = false;
@@ -151,7 +183,12 @@ public class TvLanPlugin extends Plugin {
     @PluginMethod public void stop(PluginCall call) {
         main.post(() -> {
             stopServer();
-            if (!TV) getContext().stopService(new Intent(getContext(), TvShareService.class));
+            if (!TV) {
+                TvShareService.cancelReconnect();
+                getContext().stopService(new Intent(getContext(), TvShareService.class));
+            }
+            if (Boolean.TRUE.equals(call.getBoolean("forget", false))) TvPairing.forget(getContext());
+            else TvPairing.pause(getContext(), true);
             call.resolve();
         });
     }

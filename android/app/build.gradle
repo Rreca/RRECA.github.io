@@ -8,23 +8,19 @@ android {
     productFlavors {
         mobile {
             dimension "device"
-            versionCode 18
-            versionName "13.3"
         }
         tv {
             dimension "device"
             applicationIdSuffix ".tv"
             minSdkVersion 24
-            versionCode 17
-            versionName "13.2"
         }
     }
     defaultConfig {
         applicationId "com.nudos.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 16
-        versionName "13.1"
+        versionCode 19
+        versionName "13.4"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

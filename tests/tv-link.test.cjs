@@ -27,7 +27,7 @@ const tv=new TvLinkService({getKnots:()=>list,knots$:{subscribe(){}}},timer,
   {countDoneToday:()=>0,getDailyGoal:()=>2},{transitionToDone(){list[0].status='DONE'}},{run:fn=>fn()});
 (async()=>{
   const qr = require('qrcode-generator')(0,'M');
-  const payload = 'NUDOS1|192.168.1.10|53100|'+'1'.repeat(64)+'|'+'a'.repeat(48);
+  const payload = 'NUDOS2|192.168.1.10|53100|'+'1'.repeat(64)+'|'+'a'.repeat(48);
   qr.addData(payload); qr.make();
   const size = (qr.getModuleCount()+8)*8;
   const image = new Uint8ClampedArray(size*size*4).fill(255);
@@ -82,6 +82,55 @@ const tv=new TvLinkService({getKnots:()=>list,knots$:{subscribe(){}}},timer,
   for (let i=0; i<4; i++) { poll(); await new Promise(resolve=>setImmediate(resolve)); }
   assert(!tv.hosting && !tv.connecting);
   assert.match(tv.status,/no arrancó/);
+  let listens=0, shares=0, forget=false;
+  lan.listen=async()=>{listens++};
+  lan.share=async options=>{assert.equal(options.resume,true); assert(!options.qr); shares++};
+  lan.stop=async options=>{forget=options.forget};
+  async function reopen(isTv, paused=false) {
+    lan.state=async()=>({tv:isTv,remembered:true,sharing:false,paused});
+    const link=new TvLinkService(tv.store,timer,tv.goal,tv.rules,{run:fn=>fn()});
+    await new Promise(resolve=>setImmediate(resolve));
+    return link;
+  }
+  const reopened=await reopen(true);
+  assert(reopened.listening && reopened.remembered && !reopened.qr);
+  const pageCode=ts.transpileModule(fs.readFileSync('src/app/tv/tv.page.ts','utf8'),{compilerOptions:{
+    useDefineForClassFields:false,
+    target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,experimentalDecorators:true
+  }}).outputText;
+  const decorator=()=>()=>{};
+  const pageCtx={exports:{},clearInterval,require:()=>({Component:decorator,HostListener:decorator})};
+  require('vm').runInNewContext(pageCode,pageCtx);
+  const page=new pageCtx.exports.TvPage(reopened,timer,tv.store);
+  page.page='link';
+  page.waiting=true;
+  page.backKey({preventDefault(){assert.fail('Back must let Android exit while waiting')}});
+  page.ngOnDestroy();
+  assert(reopened.listening && reopened.remembered);
+  assert.equal(listens,1);
+  handler({state:'waiting'});
+  handler({state:'paired'});
+  handler({state:'board',data:JSON.stringify(board)});
+  assert.equal(reopened.remote.items[0].id,'b');
+  reopened.disconnect();
+  assert(!forget && reopened.remembered);
+  const paused=await reopen(true,true);
+  assert(!paused.listening && paused.remembered);
+  assert.equal(listens,1);
+  paused.disconnect(true);
+  assert(forget && !paused.remembered);
+  const phone=await reopen(false);
+  assert.equal(shares,1);
+  handler({state:'waiting'});
+  assert(phone.remembered && phone.hosting && !phone.connecting);
+  handler({state:'sharing'});
+  assert(phone.hosting && !phone.connecting);
+  const sleeping=await reopen(false,true);
+  assert(!sleeping.hosting);
+  assert.equal(shares,1);
+  await sleeping.resumePhone();
+  assert.equal(shares,2);
+  console.log('OK: automatic pairing restore, explicit pause, resume and forget');
   console.log('OK: phases, lost event recovery, error display and timeout');
   console.log('OK: QR round trip, linked state, duplicate prevention, ack, clock, disconnect, independent local mode');
 })().catch(e=>{console.error(e);process.exitCode=1});

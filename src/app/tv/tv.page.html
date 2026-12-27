@@ -12,8 +12,9 @@
           <button *ngIf="current" (click)="go('confirm')">✓ Hecho</button>
           <button *ngIf="!linked && board.items.length < 3" (click)="go('new')">＋ Crear nudo</button>
           <button (click)="go('unlock')">Desbloqueo mental</button>
-          <button *ngIf="!linked && !left" (click)="connect()">Vincular celular</button>
+          <button *ngIf="!linked && !left" (click)="connect()">{{link.remembered ? 'Reconectar celular' : 'Vincular celular'}}</button>
           <button *ngIf="linked" (click)="disconnect()">Volver al modo local</button>
+          <button *ngIf="link.remembered" (click)="disconnect(true)">Olvidar celular</button>
         </div>
       </article>
       <aside>
@@ -31,10 +32,12 @@
     </div>
     <div *ngSwitchCase="'link'" class="dashboard">
       <article>
-        <small>RED LOCAL</small><h1>Vincular celular</h1>
+        <small>RED LOCAL</small><h1>{{link.remembered ? 'Vínculo guardado' : 'Vincular celular'}}</h1>
         <p>Conectá ambos dispositivos a la misma red.</p>
-        <p>En Nudos, abrí Análisis → Datos → Escanear QR de la TV.</p>
-        <button (click)="back()">Volver</button>
+        <p *ngIf="!link.remembered">En Nudos, abrí Análisis → Datos → Escanear QR de la TV.</p>
+        <p *ngIf="link.remembered">Si el celular está en pausa, abrí Nudos → Análisis → Datos → Reanudar.</p>
+        <button (click)="back()">{{link.remembered ? 'Usar modo local' : 'Volver'}}</button>
+        <button *ngIf="link.remembered" (click)="disconnect(true)">Olvidar celular</button>
         <button *ngIf="!link.listening" (click)="connect()">Nuevo QR</button>
       </article>
       <img *ngIf="link.qr" [src]="link.qr" alt="QR para vincular Nudos" style="width:100%;image-rendering:pixelated">

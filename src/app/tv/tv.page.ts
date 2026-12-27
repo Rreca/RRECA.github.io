@@ -49,7 +49,7 @@ export class TvPage implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     clearInterval(this.tick);
-    if (this.linked || this.waiting) this.link.disconnect();
+    // Android closes the socket. Only an explicit user action pauses the saved link.
   }
 
   private update() {
@@ -61,6 +61,10 @@ export class TvPage implements OnInit, OnDestroy {
       this.go('home');
     }
     this.wasLinked = this.linked;
+    if (!this.linked && this.link.remembered && this.link.listening && !this.waiting) {
+      this.waiting = true;
+      this.go('link');
+    }
     if (this.waiting && this.linked) {
       this.waiting = false;
       this.selected = '';
@@ -128,8 +132,8 @@ export class TvPage implements OnInit, OnDestroy {
     void this.link.listen();
   }
 
-  disconnect() {
-    this.link.disconnect();
+  disconnect(forget = false) {
+    this.link.disconnect(forget);
     this.waiting = false;
     this.selected = '';
     this.go('home');
@@ -143,6 +147,8 @@ export class TvPage implements OnInit, OnDestroy {
 
   @HostListener('window:tvback', ['$event'])
   backKey(event: Event) {
+    // Let Android exit while waiting, preserving auto-connect on the next launch.
+    if (this.page === 'link' && this.link.remembered) return;
     if (this.page !== 'home') { event.preventDefault(); this.back(); }
   }
 
