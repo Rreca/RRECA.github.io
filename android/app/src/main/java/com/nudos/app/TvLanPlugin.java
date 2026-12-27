@@ -18,7 +18,8 @@ import javax.net.ssl.*;
 
 @CapacitorPlugin(name = "TvLan")
 public class TvLanPlugin extends Plugin {
-    private static final String ALIAS = "nudos-tv-server";
+    // Keystore authorizations are fixed at generation. Never reuse the v13 key for TLS.
+    private static final String ALIAS = "nudos-tv-server-v2";
     private static final boolean TV = "tv".equals(BuildConfig.FLAVOR);
     private static TvLanPlugin plugin;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -61,28 +62,15 @@ public class TvLanPlugin extends Plugin {
             KeyPairGenerator generator = KeyPairGenerator.getInstance("EC", "AndroidKeyStore");
             generator.initialize(new KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN | KeyProperties.PURPOSE_VERIFY)
                     .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
-                    .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA384, KeyProperties.DIGEST_SHA512)
+                    // Android TLS can pass a precomputed digest to the EC key for signing.
+                    .setDigests(KeyProperties.DIGEST_NONE, KeyProperties.DIGEST_SHA256,
+                            KeyProperties.DIGEST_SHA384, KeyProperties.DIGEST_SHA512)
                     .build());
             generator.generateKeyPair();
         }
         X509Certificate certificate = (X509Certificate) store.getCertificate(ALIAS);
         PrivateKey key = (PrivateKey) store.getKey(ALIAS, null);
-        // Expose only the identity shown in this QR to the server socket.
-        X509KeyManager identity = new X509KeyManager() {
-            public String chooseServerAlias(String type, Principal[] issuers, Socket socket) {
-                return "EC".equals(type) ? ALIAS : null;
-            }
-            public String[] getServerAliases(String type, Principal[] issuers) {
-                return "EC".equals(type) ? new String[]{ALIAS} : null;
-            }
-            public String[] getClientAliases(String type, Principal[] issuers) { return null; }
-            public String chooseClientAlias(String[] types, Principal[] issuers, Socket socket) { return null; }
-            public PrivateKey getPrivateKey(String alias) { return ALIAS.equals(alias) ? key : null; }
-            public X509Certificate[] getCertificateChain(String alias) {
-                return ALIAS.equals(alias) ? new X509Certificate[]{certificate} : null;
-            }
-        };
-        channel.listen(ip, new KeyManager[]{identity}, certificate);
+        channel.listen(ip, key, certificate);
     }
 
     @PluginMethod public void listen(PluginCall call) {
@@ -100,6 +88,7 @@ public class TvLanPlugin extends Plugin {
                     });
                 }
                 public void ready(String qr) { emit("qr", qr); }
+                public void phase(String step) { emit("handshake", step); }
                 public void connected() { emit("paired", ""); }
                 public void received(String value) { emit("board", value); }
                 public void closed() { emit("closed", ""); }

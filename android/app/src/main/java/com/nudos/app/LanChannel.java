@@ -45,9 +45,33 @@ final class LanChannel implements Closeable {
         return result;
     }
 
-    void listen(InetAddress ip, KeyManager[] keys, X509Certificate certificate) throws Exception {
+    static SSLContext serverContext(PrivateKey key, X509Certificate certificate) throws Exception {
+        // The TV may use either a socket or an SSLEngine for alias selection.
+        X509ExtendedKeyManager identity = new X509ExtendedKeyManager() {
+            private static final String ID = "tv";
+            public String chooseServerAlias(String type, Principal[] issuers, Socket socket) {
+                return "EC".equals(type) ? ID : null;
+            }
+            public String chooseEngineServerAlias(String type, Principal[] issuers, SSLEngine engine) {
+                return chooseServerAlias(type, issuers, null);
+            }
+            public String[] getServerAliases(String type, Principal[] issuers) {
+                return "EC".equals(type) ? new String[]{ID} : null;
+            }
+            public String[] getClientAliases(String type, Principal[] issuers) { return null; }
+            public String chooseClientAlias(String[] types, Principal[] issuers, Socket socket) { return null; }
+            public PrivateKey getPrivateKey(String alias) { return ID.equals(alias) ? key : null; }
+            public X509Certificate[] getCertificateChain(String alias) {
+                return ID.equals(alias) ? new X509Certificate[]{certificate} : null;
+            }
+        };
         SSLContext context = SSLContext.getInstance("TLS");
-        context.init(keys, null, null);
+        context.init(new KeyManager[]{identity}, null, null);
+        return context;
+    }
+
+    void listen(InetAddress ip, PrivateKey key, X509Certificate certificate) throws Exception {
+        SSLContext context = serverContext(key, certificate);
         byte[] bytes = new byte[24];
         new SecureRandom().nextBytes(bytes);
         String secret = hex(bytes);
@@ -63,6 +87,11 @@ final class LanChannel implements Closeable {
                     if (accept(socket, secret, server)) return;
                 } catch (IOException e) {
                     if (server.isClosed()) return;
+                    if (e instanceof SSLException) {
+                        Throwable cause = e;
+                        while (cause.getCause() != null && cause != cause.getCause()) cause = cause.getCause();
+                        events.phase(cause.getClass().getSimpleName());
+                    }
                 }
             }
         }
@@ -70,7 +99,8 @@ final class LanChannel implements Closeable {
 
     boolean accept(SSLSocket socket, String secret, Closeable listener) throws IOException {
         peer = socket;
-        socket.setSoTimeout(5000);
+        socket.setSoTimeout(8000);
+        socket.setUseClientMode(false);
         socket.startHandshake();
         DataInputStream in = new DataInputStream(socket.getInputStream());
         if (!MessageDigest.isEqual(read(in).getBytes(StandardCharsets.UTF_8),

@@ -151,6 +151,8 @@ export class TvLinkService {
       this.publish();
     } else if (this.listening && event.state === 'qr') {
       void this.drawQR(event.data);
+    } else if (this.listening && event.state === 'handshake') {
+      this.status = 'Falló la conexión segura en la TV (' + event.data + '). Volvé a escanear el QR.';
     } else if (this.listening && event.state === 'paired') {
       this.qr = '';
       this.status = 'Recibiendo nudos…';

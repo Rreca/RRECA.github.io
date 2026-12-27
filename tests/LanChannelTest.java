@@ -33,7 +33,7 @@ public class LanChannelTest implements LanChannel.Events {
         public void close() throws IOException { out.close(); in.close(); }
     }
 
-    static void test(SSLContext server, String pin, boolean validPin, boolean validSecret) throws Exception {
+    static void test(SSLContext server, String pin, boolean validPin, boolean validSecret, String protocol) throws Exception {
         LanChannelTest tv = new LanChannelTest(), phone = new LanChannelTest();
         MemorySocket a = new MemorySocket(), b = new MemorySocket();
         a.out.connect(b.in);
@@ -42,7 +42,7 @@ public class LanChannelTest implements LanChannel.Events {
         SSLContext client = LanChannel.clientContext(validPin ? pin : "0".repeat(64));
         try (SSLSocket left = (SSLSocket)server.getSocketFactory().createSocket(a, "localhost", 12345, true);
              SSLSocket right = (SSLSocket)client.getSocketFactory().createSocket(b, "localhost", 12345, true)) {
-            left.setUseClientMode(false);
+            right.setEnabledProtocols(new String[]{protocol});
             workers.submit(() -> {
                 try (left) { tv.channel.accept(left, "test-secret", () -> {}); }
                 catch (IOException e) { tv.messages.add(e.getClass().getSimpleName()); }
@@ -71,17 +71,18 @@ public class LanChannelTest implements LanChannel.Events {
     public static void main(String[] args) throws Exception {
         char[] pass = "test-only".toCharArray();
         KeyStore ks = KeyStore.getInstance(new File(args[0]), pass);
-        KeyManagerFactory km = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-        km.init(ks, pass);
-        SSLContext server = SSLContext.getInstance("TLS");
-        server.init(km.getKeyManagers(), null, null);
+        SSLContext server = LanChannel.serverContext((PrivateKey)ks.getKey("test", pass),
+                (X509Certificate)ks.getCertificate("test"));
         String pin = LanChannel.fingerprint((X509Certificate)ks.getCertificate("test"));
         LanChannel.address("192.168.0.5");
         try { LanChannel.address("8.8.8.8"); throw new AssertionError(); }
         catch (IOException expected) {}
-        test(server, pin, false, true);
-        test(server, pin, true, false);
-        test(server, pin, true, true);
+        test(server, pin, false, true, "TLSv1.3");
+        test(server, pin, true, false, "TLSv1.3");
+        for (String protocol : new String[]{"TLSv1.2", "TLSv1.3"}) {
+            test(server, pin, true, true, protocol);
+            System.out.println("OK: " + protocol);
+        }
         System.out.println("OK: TLS pin, pairing secret, bidirectional UTF-8 frames, private address validation");
     }
 }
