@@ -1,6 +1,8 @@
 import { Routes } from '@angular/router';
 
 export const routes: Routes = [
+  { path: 'tv', loadComponent: () => import('./tv/tv.page').then(m => m.TvPage) },
+  ...(navigator.userAgent.includes('NudosTV') ? [{ path: '', redirectTo: 'tv', pathMatch: 'full' as const }] : []),
   {
     path: '',
     loadComponent: () => import('./tabs/tabs.component').then(m => m.TabsComponent),

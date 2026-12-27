@@ -1,0 +1,37 @@
+:host { background:#101d28; }
+.tv {
+  height:100vh; overflow:auto; padding:5vh 6vw; display:flex; flex-direction:column;
+  background:radial-gradient(ellipse at 85% 0%,#1b3940 0,transparent 56%),#101d28;
+  color:#f9f6eb; font: 2vw/1.4 system-ui,sans-serif;
+}
+header,footer,small { font-size:1.6vw; color:#aac1cb; }
+header { display:flex; justify-content:space-between; }
+strong,small { color:#99ebcb; letter-spacing:.14em; }
+section { margin:auto 0; padding:3vh 0; }
+.dashboard { display:grid; grid-template-columns: 1.7fr 1fr; gap:5vw; align-items:center; }
+article,aside { min-width:0; }
+aside { background:#ffffff09; border:1px solid #ffffff22; border-radius:2vw; padding:2.4vw; }
+h1 { font-size:4.3vw; line-height:1.12; margin:1.5vw 0; font-weight:650; }
+p { color:#c0d1da; margin:1.6vw 0; }
+h1,p { overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
+button,input {
+  background:#263b49; color:#f8f7f4; font:inherit; font-size:1.9vw; padding:1.1vw 1.6vw;
+  border:0; border-radius:1vw; margin:.65vw 1.3vw .65vw 0; max-width:100%;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; vertical-align:middle;
+}
+input { display:block; width:70vw; margin-bottom:1.6vw; }
+input::placeholder {color:#ccd7de;}
+button:focus,input:focus { outline:.32vw solid #fff2b4; outline-offset:.27vw; background:#405565; }
+button.accent { background:#9bebca; color:#102923; font-weight:bold; }
+aside button { display:block; width:100%; text-align:left; margin-top:1.3vw; }
+.selected { color:#9bebca; box-shadow:inset .35vw 0 #9bebca; }
+.grid { display:grid; grid-template-columns:1fr 1fr; margin:2vw 0; }
+.grid button { padding:2vw; font-size:2.4vw; }
+progress { display:block; width:100%; height:.8vw; margin:1vw 0 3vw; border:0; }
+progress::-webkit-progress-bar { background:#405565; border-radius:1vw; }
+progress::-webkit-progress-value { background:#9bebca; border-radius:1vw; }
+.center { text-align:center; }
+.clock { font:600 14vw/1.15 system-ui; font-variant-numeric:tabular-nums; }
+.clock.timer-green {color:#9bebca}
+.clock.timer-yellow {color:#ffda89}
+.clock.timer-red {color:#ff9284}

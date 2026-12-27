@@ -31,6 +31,10 @@ export class AppComponent implements OnInit {
   ) {}
 
   async ngOnInit(): Promise<void> {
+    if (navigator.userAgent.includes('NudosTV') || location.pathname === '/tv') {
+      this.rules.recycleRecurringKnots();
+      return;
+    }
     this.notif.recordAppOpen();
 
     // Recycle recurring knots that are due

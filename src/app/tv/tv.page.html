@@ -1,0 +1,69 @@
+<main class="tv">
+  <header><strong>◎ &nbsp; NUDOS</strong><span>{{ linked ? 'Celular · Gist' : 'Este televisor' }} &nbsp; / &nbsp; {{ now | date:'HH:mm' }}</span></header>
+  <section [ngSwitch]="page">
+    <div *ngSwitchCase="'home'" class="dashboard">
+      <article>
+        <small>AHORA</small>
+        <h1>{{ current?.title || 'Un paso a la vez' }}</h1>
+        <p>{{ current?.step || (current ? 'Elegí cómo empezar.' : linked ? 'Agregá un nudo desde tu celular.' : 'Creá tu primer nudo o vinculá el celular.') }}</p>
+        <div class="actions">
+          <button class="accent" *ngIf="left" (click)="selected=board.running;go('focus')">▶ &nbsp; Ver reloj · {{ timer.formatTime(left) }}</button>
+          <button class="accent" *ngIf="current && !left" (click)="act('start')">▶ &nbsp; Empezar · {{current.minutes}} min</button>
+          <button *ngIf="current" (click)="go('confirm')">✓ Hecho</button>
+          <button *ngIf="!linked && board.items.length < 3" (click)="go('new')">＋ Crear nudo</button>
+          <button (click)="go('unlock')">Desbloqueo mental</button>
+          <button *ngIf="!linked && !left" (click)="go('link')">Vincular celular</button>
+          <button *ngIf="linked" (click)="disconnect()">Volver al modo local</button>
+        </div>
+      </article>
+      <aside>
+        <small>HOY &nbsp; · &nbsp; {{board.done}} / {{board.goal}}</small>
+        <progress [value]="board.done" [max]="board.goal"></progress>
+        <small>DISPONIBLES</small>
+        <button *ngFor="let item of board.items; trackBy:itemId" [class.selected]="item.id===current?.id" (click)="choose(item.id)">{{item.title}}</button>
+        <p *ngIf="!board.items.length">Sin pendientes</p>
+      </aside>
+    </div>
+    <div *ngSwitchCase="'new'">
+      <small>ESTE TELEVISOR</small><h1>Nuevo nudo</h1>
+      <input placeholder="¿Qué querés hacer?" maxlength="120" [(ngModel)]="title" (keydown.enter)="create()">
+      <button class="accent" (click)="create()">Guardar</button><button (click)="back()">Volver</button>
+    </div>
+    <div *ngSwitchCase="'link'">
+      <h1>Vincular celular</h1>
+      <p>En el celular, abrí Análisis → Datos y activá «Compartir con TV». Usá el mismo Gist secreto. Mantené la app abierta.</p>
+      <input placeholder="ID del Gist" [(ngModel)]="id" autocomplete="off">
+      <input type="password" placeholder="Token de GitHub con permiso gist" [(ngModel)]="token" autocomplete="off">
+      <button class="accent" (click)="connect()">Conectar</button><button (click)="back()">Volver</button>
+      <p>La TV usa el token solo en esta sesión. La lista local queda separada.</p>
+    </div>
+    <div *ngSwitchCase="'unlock'">
+      <small>DESBLOQUEO MENTAL</small><h1>¿Qué te está frenando?</h1>
+      <div class="grid"><button *ngFor="let label of labels;index as i" (click)="mode=i;idea=0;go('idea')">{{label}}</button></div>
+      <button (click)="back()">Volver</button>
+    </div>
+    <div *ngSwitchCase="'idea'">
+      <small>{{labels[mode]}}</small><h1>{{ideas[mode][idea]}}</h1><p>{{current?.title}}</p>
+      <button *ngIf="current && !left" class="accent" (click)="act('short')">▶ Probar 2 min</button>
+      <button *ngIf="!linked && board.items.length < 3 && mode===0" (click)="go('new')">Crear un paso</button>
+      <button *ngIf="mode===3 && board.items.length>1" (click)="next()">Otro nudo</button>
+      <button (click)="idea=(idea+1)%3">Otra idea</button><button (click)="back()">Volver</button>
+    </div>
+    <div *ngSwitchCase="'focus'" class="center">
+      <p>{{current?.title}}</p>
+      <div class="clock" [ngClass]="timer.timerClass(left,board.total)">{{timer.formatTime(left)}}</div>
+      <progress [value]="left" [max]="board.total"></progress>
+      <button (click)="back()">Volver</button><button (click)="act('stop')">Detener reloj</button>
+      <button *ngIf="current" (click)="go('confirm')">✓ Hecho</button>
+    </div>
+    <div *ngSwitchCase="'confirm'">
+      <small>¿MARCAR COMO HECHO?</small><h1>{{current?.title}}</h1>
+      <button (click)="back()">Volver</button><button class="accent" (click)="act('done')">Sí, terminé</button>
+    </div>
+    <div *ngSwitchCase="'check'">
+      <h1>¿Cómo te sentís ahora?</h1><button (click)="back()">Ya arranqué</button>
+      <button (click)="go('unlock')">Otro empujón</button><button (click)="back()">Por hoy es suficiente</button>
+    </div>
+  </section>
+  <footer aria-live="polite">{{error || (link.pending ? 'Esperando al celular…' : link.status) || 'Flechas para moverte   ·   OK para elegir   ·   Atrás para volver'}}</footer>
+</main>

@@ -9,11 +9,26 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        if ("tv".equals(BuildConfig.FLAVOR)) {
+            config = new com.getcapacitor.CapConfig.Builder(this)
+                .setPluginsConfiguration(new org.json.JSONObject())
+                .setAndroidScheme("https").setInitialFocus(true).setAppendedUserAgentString("NudosTV").create();
+        }
         registerPlugin(TimerPlugin.class);
         registerPlugin(WidgetBridgePlugin.class);
         registerPlugin(LockScreenPlugin.class);
         super.onCreate(savedInstanceState);
         saveFocusIntent(getIntent());
+    }
+
+    @Override public void onBackPressed() {
+        if (!"tv".equals(BuildConfig.FLAVOR)) {
+            super.onBackPressed();
+            return;
+        }
+        bridge.getWebView().evaluateJavascript(
+            "window.dispatchEvent(new Event('tvback',{cancelable:true}))",
+            result -> { if (!"false".equals(result)) finish(); });
     }
 
     @Override

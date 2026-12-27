@@ -13,6 +13,7 @@ import { StoreService } from '../../services/store.service';
 import { GoalService } from '../../services/goal.service';
 import { RulesService } from '../../services/rules.service';
 import { GistSyncService } from '../../services/gist-sync.service';
+import { TvLinkService } from '../../tv/tv-link.service';
 import { ContextService } from '../../services/context.service';
 import { NotificationService } from '../../services/notification.service';
 import { KnotCardComponent } from '../../components/knot-card/knot-card.component';
@@ -63,6 +64,7 @@ export class InsightsPage implements OnInit, OnDestroy {
     private goal: GoalService,
     private rules: RulesService,
     private gist: GistSyncService,
+    public tv: TvLinkService,
     private ctx: ContextService,
     private notifService: NotificationService,
     private alert: AlertController,

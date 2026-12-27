@@ -3,6 +3,16 @@ apply plugin: 'com.android.application'
 android {
     namespace "com.nudos.app"
     compileSdkVersion rootProject.ext.compileSdkVersion
+    flavorDimensions "device"
+    buildFeatures { buildConfig true }
+    productFlavors {
+        mobile { dimension "device" }
+        tv {
+            dimension "device"
+            applicationIdSuffix ".tv"
+            minSdkVersion 24
+        }
+    }
     defaultConfig {
         applicationId "com.nudos.app"
         minSdkVersion rootProject.ext.minSdkVersion

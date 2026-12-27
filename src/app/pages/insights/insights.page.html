@@ -158,6 +158,11 @@
         <ion-button size="small" fill="clear" color="medium" (click)="cloudLoad()">⬇️ Cargar</ion-button>
         <ion-button size="small" fill="solid" color="primary" (click)="cloudSave()">⬆️ Guardar</ion-button>
       </div>
+        <p>TV comparte títulos, próximos pasos, progreso y reloj en tu Gist secreto. El historial queda en GitHub. La TV puede iniciar, detener y completar nudos.</p>
+        <ion-button size="small" (click)="tv.hosting ? tv.disconnect() : tv.host()">
+          {{ tv.hosting ? 'Dejar de compartir' : 'Compartir con TV' }}
+        </ion-button>
+        <p aria-live="polite">{{ tv.status }}</p>
     </div>
 
     <!-- ════ Zona peligrosa ════ -->
