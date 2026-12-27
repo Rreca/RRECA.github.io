@@ -56,6 +56,14 @@ export class LockScreenService {
     for (const a of actions) {
       try {
         const knot = this.store.getKnotById(a.knotId);
+        if (a.type === 'MICRO' && !knot && a.title?.trim()) {
+          this.store.createKnot({
+            id: a.knotId, title: a.title.trim(), status: 'UNLOCKABLE',
+            blockReason: 'NONE', context: 'ANY', weight: 1, impact: 3,
+            estMinutes: 2, createdAt: a.at, updatedAt: a.at, lastTouchedAt: a.at,
+          });
+          continue;
+        }
         if (!knot) continue;
         if (a.type === 'TV_DONE' && (knot.status === 'DOING' || knot.status === 'UNLOCKABLE')) {
           this.rules.transitionToDone(a.knotId, true);

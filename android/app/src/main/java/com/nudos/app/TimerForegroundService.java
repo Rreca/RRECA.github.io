@@ -34,6 +34,7 @@ public class TimerForegroundService extends Service {
     private String knotId;
     private volatile boolean running;
     private long deadline;
+    private int unlockWidget;
 
     public static void setPluginInstance(TimerPlugin instance) {
         pluginInstance = instance;
@@ -100,6 +101,7 @@ public class TimerForegroundService extends Service {
             title = "Timer de enfoque";
         }
         knotId = intent.getStringExtra("knot_id");
+        unlockWidget = intent.getIntExtra("unlock_widget", 0);
 
         deadline = SystemClock.elapsedRealtime() + seconds * 1000L;
         totalSeconds = seconds;
@@ -125,6 +127,7 @@ public class TimerForegroundService extends Service {
                 updateNotification(remainingSeconds);
                 if (android.os.Build.VERSION.SDK_INT < 24 || previous != TimerPalette.forTime(remainingSeconds, totalSeconds)) {
                     NudosWidget.refresh(TimerForegroundService.this);
+                    if (android.os.Build.VERSION.SDK_INT < 24) UnlockWidget.refresh(TimerForegroundService.this);
                 }
             }
 
@@ -141,6 +144,7 @@ public class TimerForegroundService extends Service {
             if (plugin != null) plugin.notifyPending();
         }
         NudosWidget.refresh(this);
+        UnlockWidget.refresh(this);
         if (pluginInstance != null) pluginInstance.fireTimerStarted();
 
         // La notificación de pantalla de bloqueo oculta el botón de iniciar mientras corre el timer
@@ -155,6 +159,7 @@ public class TimerForegroundService extends Service {
         running = false;
         instance = null;
         TvShareService.timerChanged();
+        UnlockWidget.refresh(this);
         NudosWidget.refresh(this);
 
         if (countDownTimer != null) {
@@ -266,6 +271,7 @@ public class TimerForegroundService extends Service {
     private void onTimerFinish() {
         // Post completion notification (sound + vibration handled by the channel)
         running = false;
+        if (unlockWidget != 0) UnlockWidget.finished(this, unlockWidget);
         postCompletionNotification();
 
         // Notify plugin

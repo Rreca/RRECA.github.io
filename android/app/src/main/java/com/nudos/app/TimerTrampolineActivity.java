@@ -34,6 +34,7 @@ public class TimerTrampolineActivity extends Activity {
         Log.d(TAG, "Starting timer: " + seconds + "s, title=" + title);
 
         Intent serviceIntent = new Intent(this, TimerForegroundService.class);
+        serviceIntent.putExtra("unlock_widget", getIntent().getIntExtra("unlock_widget", 0));
         serviceIntent.putExtra("external_start", true);
         serviceIntent.putExtra("seconds", seconds);
         serviceIntent.putExtra("title", title);

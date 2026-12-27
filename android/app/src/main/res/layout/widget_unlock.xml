@@ -1,0 +1,46 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="10dp"
+    android:background="@drawable/unlock_panel">
+    <TextView android:id="@+id/unlock_header"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="NUDOS  ·  DESBLOQUEO MENTAL" android:textColor="#BFF1DA"
+        android:textSize="11sp" android:textStyle="bold" android:maxLines="1" />
+    <TextView android:id="@+id/unlock_title"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="¿Qué te está frenando?" android:textColor="#FFF9EE"
+        android:textSize="17sp" android:textStyle="bold" android:maxLines="1"
+        android:ellipsize="end" />
+    <TextView android:id="@+id/unlock_hint"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="#DEDCEC" android:textSize="14sp"
+        android:maxLines="2" android:ellipsize="end" android:visibility="gone" />
+    <Chronometer android:id="@+id/unlock_clock"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center" android:textColor="#BFF1DA"
+        android:textSize="26sp" android:visibility="gone" />
+    <TextView android:id="@+id/unlock_0"
+        android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:layout_marginTop="4dp"
+        android:background="@drawable/unlock_row" android:gravity="center_vertical"
+        android:paddingStart="12dp" android:paddingEnd="8dp"
+        android:text="No sé cómo empezar" android:textSize="14sp" android:textColor="#FAF8FF" />
+    <TextView android:id="@+id/unlock_1"
+        android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:layout_marginTop="4dp"
+        android:background="@drawable/unlock_row" android:gravity="center_vertical"
+        android:paddingStart="12dp" android:paddingEnd="8dp"
+        android:text="No tengo ganas" android:textSize="14sp" android:textColor="#FAF8FF" />
+    <TextView android:id="@+id/unlock_2"
+        android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:layout_marginTop="4dp"
+        android:background="@drawable/unlock_row" android:gravity="center_vertical"
+        android:paddingStart="12dp" android:paddingEnd="8dp"
+        android:text="Tengo miedo" android:textSize="14sp" android:textColor="#FAF8FF" />
+    <TextView android:id="@+id/unlock_3"
+        android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:layout_marginTop="4dp"
+        android:background="@drawable/unlock_row" android:gravity="center_vertical"
+        android:paddingStart="12dp" android:paddingEnd="8dp"
+        android:text="Estoy abrumado" android:textSize="14sp" android:textColor="#FAF8FF" />
+</LinearLayout>
