@@ -31,6 +31,7 @@ public class LockScreenActionReceiver extends BroadcastReceiver {
             context.stopService(new Intent(context, TimerForegroundService.class));
             LockScreenNotifier.enqueue(context, "DONE", knotId);
             LockScreenNotifier.applyDoneLocally(context);
+            UnlockWidget.refresh(context);
         } else if (LockScreenNotifier.ACTION_START.equals(action)) {
             String title = intent.getStringExtra("title");
             Intent svc = new Intent(context, TimerForegroundService.class);

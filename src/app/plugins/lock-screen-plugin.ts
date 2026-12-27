@@ -1,7 +1,8 @@
 import { registerPlugin } from '@capacitor/core';
 
 export interface LockScreenAction {
-  type: 'DONE' | 'START';
+  type: 'DONE' | 'START' | 'MICRO';
+  title?: string;
   knotId: string;
   at: number;
 }

@@ -145,11 +145,16 @@ public final class LockScreenNotifier {
     // ─── Cola de acciones pendientes (la web las aplica al abrirse) ───────────
 
     static synchronized void enqueue(Context ctx, String type, String knotId) {
+        enqueue(ctx, type, knotId, null);
+    }
+
+    static synchronized void enqueue(Context ctx, String type, String knotId, String title) {
         SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         try {
             JSONArray arr = new JSONArray(p.getString(KEY_PENDING, "[]"));
             JSONObject o = new JSONObject();
             o.put("type", type);
+            o.put("title", title);
             o.put("knotId", knotId);
             o.put("at", System.currentTimeMillis());
             arr.put(o);

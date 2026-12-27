@@ -31,7 +31,8 @@ public class WidgetBridgePlugin extends Plugin {
 
         // Broadcast widget update
         Intent intent = new Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE);
-        intent.setPackage(getContext().getPackageName());
+        intent.setClass(getContext(), NudosWidget.class);
+        UnlockWidget.refresh(getContext());
         ComponentName widget = new ComponentName(getContext(), NudosWidget.class);
         int[] ids = AppWidgetManager.getInstance(getContext()).getAppWidgetIds(widget);
         intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids);

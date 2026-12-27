@@ -60,6 +60,17 @@
             </intent-filter>
         </receiver>
 
+        <activity android:name=".MicroKnotActivity" android:exported="false"
+            android:theme="@android:style/Theme.Material.Dialog.Alert"
+            android:taskAffinity="" android:excludeFromRecents="true" />
+        <receiver android:name=".UnlockWidget" android:exported="false"
+            android:label="Nudos · Desbloqueo mental">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/unlock_info" />
+        </receiver>
+
         <!-- Widget Provider -->
         <receiver
             android:name=".NudosWidget"

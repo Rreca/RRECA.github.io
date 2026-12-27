@@ -23,6 +23,7 @@ export class WidgetBridgeService {
     const nextUnlockable = available[0];
 
     const data: WidgetData = {
+      choices: available.map(({ id, title }) => ({ id, title })),
       currentKnot: currentKnot ? {
         id: currentKnot.id,
         title: currentKnot.title,
