@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, NgZone } from '@angular/core';
 import { Platform } from '@ionic/angular/standalone';
 import { RulesService } from './rules.service';
 import { StoreService } from './store.service';
@@ -15,21 +15,25 @@ const ENABLED_KEY = 'nudos_lockscreen_enabled_v1';
 @Injectable({ providedIn: 'root' })
 export class LockScreenService {
   private readonly isAndroid: boolean;
+  private processing?: Promise<void>;
+  private requested = false;
 
   constructor(
     private rules: RulesService,
     private store: StoreService,
     private timer: TimerService,
     private platform: Platform,
+    private zone: NgZone,
   ) {
     this.isAndroid = this.platform.is('android');
     if (!this.isAndroid) return;
 
     // Sincronizar la preferencia guardada con el lado nativo y aplicar acciones pendientes
     void LockScreenPlugin.setEnabled({ enabled: this.isEnabled() }).catch(() => {});
-    void this.applyPendingActions();
-    this.platform.resume.subscribe(() => void this.applyPendingActions());
-    LockScreenPlugin.addListener('lockScreenAction', () => void this.applyPendingActions()).catch(() => {});
+    const drain = () => void this.applyPendingActions();
+    this.platform.resume.subscribe(drain);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) drain(); });
+    void LockScreenPlugin.addListener('lockScreenAction', drain).then(drain, drain);
   }
 
   get supported(): boolean {
@@ -46,7 +50,22 @@ export class LockScreenService {
     await LockScreenPlugin.setEnabled({ enabled });
   }
 
-  async applyPendingActions(): Promise<void> {
+  applyPendingActions(): Promise<void> {
+    this.requested = true;
+    if (!this.processing) {
+      this.processing = this.zone.run(async () => {
+        try {
+          while (this.requested) {
+            this.requested = false;
+            await this.applyBatch();
+          }
+        } finally { this.processing = undefined; }
+      });
+    }
+    return this.processing;
+  }
+
+  private async applyBatch(): Promise<void> {
     let actions: LockScreenAction[] = [];
     try {
       actions = (await LockScreenPlugin.consumePendingActions()).actions ?? [];
@@ -64,10 +83,17 @@ export class LockScreenService {
           });
           continue;
         }
+        if (a.type === 'TV_DONE') {
+          const eligible = knot?.status === 'DOING' || knot?.status === 'UNLOCKABLE';
+          if (eligible) this.rules.transitionToDone(a.knotId, true);
+          const done = this.store.getKnotById(a.knotId)?.status === 'DONE';
+          if (a.receipt && (done || !eligible)) {
+            await LockScreenPlugin.acknowledgeTv({receipt:a.receipt, done});
+          }
+          continue;
+        }
         if (!knot) continue;
-        if (a.type === 'TV_DONE' && (knot.status === 'DOING' || knot.status === 'UNLOCKABLE')) {
-          this.rules.transitionToDone(a.knotId, true);
-        } else if (a.type === 'DONE' && knot.status !== 'DONE') {
+        if (a.type === 'DONE' && knot.status !== 'DONE') {
           this.timer.stop('DONE_FROM_NOTIFICATION');
           this.rules.transitionToDone(a.knotId, true);
         } else if (a.type === 'START' && knot.status === 'UNLOCKABLE') {

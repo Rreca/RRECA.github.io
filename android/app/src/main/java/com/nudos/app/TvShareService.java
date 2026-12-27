@@ -19,6 +19,18 @@ public class TvShareService extends Service implements LanChannel.Events {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final LanChannel channel = new LanChannel(this);
     private final Set<String> completed = new HashSet<>();
+    private final Set<String> pendingDone = new HashSet<>();
+    private final Runnable remind = () -> {
+        if (instance != this || pendingDone.isEmpty()) return;
+        LockScreenPlugin plugin = LockScreenPlugin.getInstance();
+        if (plugin != null) plugin.notifyPending();
+    };
+
+    static void confirmDone(String id, boolean done) {
+        TvShareService current = instance;
+        if (current == null || !current.pendingDone.remove(id)) return;
+        current.publish("", done ? "Guardado en Hechos." : "El nudo cambió en el celular. Revisá su estado.");
+    }
     private PowerManager.WakeLock wake;
     private JSONObject board;
     private String revision = "";
@@ -184,6 +196,7 @@ public class TvShareService extends Service implements LanChannel.Events {
             state.put("total", timer == null ? 0 : timer.getTotalSeconds());
             state.put("clock", timer == null ? 0 : timer.getDeadline());
             revision = UUID.randomUUID().toString();
+            if (!pendingDone.isEmpty() && message.isEmpty()) message = "Pendiente de guardar. Abrí Nudos en el celular.";
             state.put("revision", revision).put("ack", ack).put("message", message);
             channel.send(state.toString());
         } catch (JSONException e) { stopSelf(); }
@@ -199,6 +212,11 @@ public class TvShareService extends Service implements LanChannel.Events {
             JSONObject candidate = items.getJSONObject(i);
             if (id.equals(candidate.getString("id"))) item = candidate;
         }
+        if (pendingDone.contains(id)) {
+            remind.run();
+            publish(ack, "");
+            return;
+        }
         if (item == null || completed.contains(id) || !revision.equals(cmd.optString("revision"))) {
             publish(ack, "El nudo cambió. Intentá otra vez.");
             return;
@@ -212,15 +230,19 @@ public class TvShareService extends Service implements LanChannel.Events {
                     .putExtra("seconds", minutes * 60).putExtra("knot_id", id)
                     .putExtra("title", item.getString("title")));
         } else if ("done".equals(action) || "stop".equals(action)) {
+            if ("done".equals(action) && !LockScreenNotifier.enqueue(this, "TV_DONE", id)) {
+                publish(ack, "No se pudo guardar la acción. Intentá otra vez.");
+                return;
+            }
             if (timer != null && id.equals(timer.getKnotId())) {
                 new TimerCancelReceiver().onReceive(this, new Intent()
                         .putExtra("remainingSeconds", timer.getRemainingSeconds()));
             }
             if ("done".equals(action)) {
-                completed.add(id);
-                LockScreenNotifier.enqueue(this, "TV_DONE", id);
-                LockScreenPlugin plugin = LockScreenPlugin.getInstance();
-                if (plugin != null) plugin.notifyPending();
+                pendingDone.add(id);
+                remind.run();
+                main.postDelayed(remind, 1500);
+                main.postDelayed(remind, 5000);
             }
         } else { publish(ack, "Acción desconocida."); return; }
         publish(ack, "");
@@ -229,6 +251,7 @@ public class TvShareService extends Service implements LanChannel.Events {
     @Override public void onDestroy() {
         main.removeCallbacks(timeout);
         instance = null;
+        main.removeCallbacks(remind);
         paired = false;
         if (wake != null && wake.isHeld()) wake.release();
         new Thread(channel::close).start();

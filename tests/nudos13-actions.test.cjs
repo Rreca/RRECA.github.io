@@ -27,7 +27,7 @@ const service = new context.exports.LockScreenService({
 },{
   getKnotById:id=>knots.get(id),
   createKnot:k=>knots.set(k.id,k)
-},{stop:()=>events.push('stop')},{is:()=>false});
+},{stop:()=>events.push('stop')},{is:()=>false},{run:fn=>fn()});
 
 service.applyPendingActions().then(()=>{
   assert.equal(knots.get('micro').estMinutes,2);

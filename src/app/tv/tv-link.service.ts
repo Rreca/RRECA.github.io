@@ -68,7 +68,8 @@ export class TvLinkService {
   local(): Board {
     const t = this.timer.snapshot;
     const knots = this.store.getKnots();
-    const items = knots.filter(k => ['DOING','UNLOCKABLE'].includes(k.status) || (t.running && k.id === t.knotId))
+    const items = knots.filter(k => ['DOING','UNLOCKABLE'].includes(k.status) ||
+      (t.running && k.id === t.knotId && k.status !== 'DONE' && k.status !== 'ARCHIVED'))
       .sort((a,b) => Number(b.status === 'DOING') - Number(a.status === 'DOING'))
       .map(k => ({id:k.id, title:k.title, minutes:k.estMinutes || 25, step:k.nextStep || '', updated:k.updatedAt}));
     return {items, done:this.goal.countDoneToday(knots), goal:this.goal.getDailyGoal(),

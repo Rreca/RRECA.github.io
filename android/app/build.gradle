@@ -6,7 +6,11 @@ android {
     flavorDimensions "device"
     buildFeatures { buildConfig true }
     productFlavors {
-        mobile { dimension "device" }
+        mobile {
+            dimension "device"
+            versionCode 18
+            versionName "13.3"
+        }
         tv {
             dimension "device"
             applicationIdSuffix ".tv"
