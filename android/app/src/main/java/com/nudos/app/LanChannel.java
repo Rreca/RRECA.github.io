@@ -16,12 +16,13 @@ final class LanChannel implements Closeable {
         void connected();
         void received(String value);
         void closed();
+        default void phase(String step) {}
     }
 
     private final Events events;
     private final ScheduledExecutorService writer = Executors.newSingleThreadScheduledExecutor();
     private volatile SSLServerSocket listener;
-    private volatile SSLSocket peer;
+    private volatile Socket peer;
     private volatile boolean closed;
     private static final int MAX_FRAME = 256 * 1024;
 
@@ -79,18 +80,25 @@ final class LanChannel implements Closeable {
         return true;
     }
 
-    void connect(String qr) throws Exception {
+    void connect(String qr, javax.net.SocketFactory network) throws Exception {
         String[] parts = qr.split("\\|", -1);
         if (parts.length != 5 || !"NUDOS1".equals(parts[0]) || !parts[3].matches("[a-f0-9]{64}")
                 || !parts[4].matches("[a-f0-9]{48}")) throw new IOException();
         InetAddress ip = address(parts[1]);
         int port = Integer.parseInt(parts[2]);
-        SSLContext context = clientContext(parts[3]);
-        try (SSLSocket socket = (SSLSocket) context.getSocketFactory().createSocket()) {
-            peer = socket;
+        events.phase("network");
+        try (Socket tcp = network.createSocket()) {
+            peer = tcp;
             if (closed) return;
-            socket.connect(new InetSocketAddress(ip, port), 8000);
-            authenticate(socket, parts[4]);
+            tcp.connect(new InetSocketAddress(ip, port), 6500);
+            events.phase("tls");
+            tcp.setSoTimeout(6000);
+            SSLContext context = clientContext(parts[3]);
+            try (SSLSocket socket = (SSLSocket) context.getSocketFactory()
+                    .createSocket(tcp, ip.getHostAddress(), port, true)) {
+                socket.setUseClientMode(true);
+                authenticate(socket, parts[4]);
+            }
         }
     }
 
@@ -115,8 +123,9 @@ final class LanChannel implements Closeable {
 
     void authenticate(SSLSocket socket, String secret) throws IOException {
         peer = socket;
-        socket.setSoTimeout(8000);
+        socket.setSoTimeout(6000);
         socket.startHandshake();
+        events.phase("pair");
         write(socket, secret);
         DataInputStream in = new DataInputStream(socket.getInputStream());
         if (!"ready".equals(read(in))) throw new IOException();
@@ -144,7 +153,7 @@ final class LanChannel implements Closeable {
         return new String(data, StandardCharsets.UTF_8);
     }
 
-    private static void write(SSLSocket socket, String value) throws IOException {
+    private static void write(Socket socket, String value) throws IOException {
         byte[] data = value.getBytes(StandardCharsets.UTF_8);
         if (data.length > MAX_FRAME) throw new IOException();
         DataOutputStream out = new DataOutputStream(socket.getOutputStream());

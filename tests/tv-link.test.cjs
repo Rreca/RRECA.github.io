@@ -16,7 +16,7 @@ const mocks = {
   Injectable:()=>x=>x,generateUUID:require('crypto').randomUUID,
   Capacitor:{isNativePlatform:()=>true},registerPlugin:()=>lan
 };
-const ctx = {exports:{},require:()=>mocks};
+const ctx = {exports:{},require:()=>mocks,setTimeout,clearTimeout,setInterval,clearInterval};
 require('vm').runInNewContext(code,ctx);
 const {TvLinkService}=ctx.exports;
 const list=[{id:'a',title:'Primero',status:'UNLOCKABLE',updatedAt:1}];
@@ -24,7 +24,7 @@ const timer={state$:{subscribe(){}},snapshot:{running:false,totalSeconds:0},
   start(knotId,min){this.snapshot={running:true,knotId,totalSeconds:min*60,endAt:Date.now()+min*60000}},
   stop(){this.snapshot.running=false}};
 const tv=new TvLinkService({getKnots:()=>list,knots$:{subscribe(){}}},timer,
-  {countDoneToday:()=>0,getDailyGoal:()=>2},{transitionToDone(){list[0].status='DONE'}});
+  {countDoneToday:()=>0,getDailyGoal:()=>2},{transitionToDone(){list[0].status='DONE'}},{run:fn=>fn()});
 (async()=>{
   const qr = require('qrcode-generator')(0,'M');
   const payload = 'NUDOS1|192.168.1.10|53100|'+'1'.repeat(64)+'|'+'a'.repeat(48);
@@ -53,5 +53,35 @@ const tv=new TvLinkService({getKnots:()=>list,knots$:{subscribe(){}}},timer,
   tv.apply('short','a'); assert.equal(timer.snapshot.totalSeconds,120);
   tv.apply('stop','a'); assert(!timer.snapshot.running);
   tv.apply('done','a'); assert.equal(tv.local().items.length,0);
+  let poll, expire, stopped = 0;
+  ctx.setInterval = fn => { poll=fn; return 1; };
+  ctx.setTimeout = (fn,ms) => { assert.equal(ms,22000); expire=fn; return 2; };
+  lan.stop = async () => { stopped++; };
+  tv.monitor('network');
+  assert.match(tv.status,/1\/3/);
+  handler({state:'connecting',data:'tls'});
+  assert.match(tv.status,/2\/3/);
+  handler({state:'connecting',data:'pair'});
+  assert.match(tv.status,/3\/3/);
+  lan.state = async () => ({sharing:true});
+  lan.update = async () => {};
+  poll();
+  await new Promise(resolve=>setImmediate(resolve));
+  expire();
+  assert(tv.hosting && !tv.connecting);
+  assert.equal(stopped,0);
+  handler({state:'closed',data:'Error de red'});
+  assert.equal(tv.status,'Error de red');
+  tv.monitor('network');
+  expire();
+  assert(!tv.hosting && !tv.connecting);
+  assert.equal(stopped,1);
+  assert.match(tv.status,/agotó/);
+  lan.state = async () => ({sharing:false,phase:'',error:''});
+  tv.monitor('service');
+  for (let i=0; i<4; i++) { poll(); await new Promise(resolve=>setImmediate(resolve)); }
+  assert(!tv.hosting && !tv.connecting);
+  assert.match(tv.status,/no arrancó/);
+  console.log('OK: phases, lost event recovery, error display and timeout');
   console.log('OK: QR round trip, linked state, duplicate prevention, ack, clock, disconnect, independent local mode');
 })().catch(e=>{console.error(e);process.exitCode=1});

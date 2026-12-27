@@ -162,7 +162,7 @@
         <p>En tu TV elegí «Vincular celular». Escaneá solo el QR de tu televisor. Podrá ver tus pendientes y progreso, manejar el reloj y completar nudos.</p>
         <video #preview autoplay playsinline muted [hidden]="!tv.scanning" style="width:100%;max-height:35vh;background:#101d28"></video>
         <ion-button size="small" (click)="tv.hosting ? tv.disconnect() : tv.scanning ? tv.cancelScan() : tv.scan(preview)">
-          {{ tv.hosting ? 'Dejar de compartir' : tv.scanning ? 'Cancelar escaneo' : 'Escanear QR de la TV' }}
+          {{ tv.connecting ? 'Cancelar conexión' : tv.hosting ? 'Dejar de compartir' : tv.scanning ? 'Cancelar escaneo' : 'Escanear QR de la TV' }}
         </ion-button>
         <p aria-live="polite">{{ tv.status }}</p>
     </div>

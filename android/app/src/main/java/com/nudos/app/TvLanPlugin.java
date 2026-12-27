@@ -27,8 +27,8 @@ public class TvLanPlugin extends Plugin {
 
     @Override public void load() { plugin = this; }
 
-    static void phoneState(String state) {
-        if (plugin != null) plugin.signal(state, "");
+    static void phoneState(String state, String message) {
+        if (plugin != null) plugin.signal(state, message);
     }
 
     private void signal(String state, String data) {
@@ -130,7 +130,9 @@ public class TvLanPlugin extends Plugin {
                     .putExtra("qr", call.getString("qr")).putExtra("board", call.getObject("board").toString());
             ContextCompat.startForegroundService(getContext(), intent);
             call.resolve();
-        } catch (Exception e) { call.reject("No se pudo iniciar el vínculo"); }
+        } catch (Exception e) {
+            call.reject("Android no inició el servicio de TV (" + e.getClass().getSimpleName() + ").");
+        }
     }
 
     @PluginMethod public void update(PluginCall call) {
@@ -143,7 +145,9 @@ public class TvLanPlugin extends Plugin {
     @PluginMethod public void state(PluginCall call) {
         main.post(() -> {
             JSObject result = new JSObject();
-            result.put("sharing", TvShareService.active());
+            result.put("sharing", TvShareService.paired());
+            result.put("phase", TvShareService.currentPhase());
+            result.put("error", TvShareService.lastError());
             call.resolve(result);
         });
     }

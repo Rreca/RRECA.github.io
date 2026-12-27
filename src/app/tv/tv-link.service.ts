@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, NgZone } from '@angular/core';
 import { StoreService } from '../services/store.service';
 import { TimerService } from '../services/timer.service';
 import { GoalService } from '../services/goal.service';
@@ -25,7 +25,7 @@ interface Snapshot extends Board {
 interface EventData { state: string; data: string; }
 interface LanPlugin {
   addListener(name: 'link', handler: (value: EventData) => void): Promise<unknown>;
-  state(): Promise<{sharing: boolean}>;
+  state(): Promise<{sharing: boolean; phase?: string; error?: string}>;
   listen(): Promise<void>;
   share(opts: {qr: string; board: Board}): Promise<void>;
   stop(): Promise<void>;
@@ -37,6 +37,9 @@ const lan = registerPlugin<LanPlugin>('TvLan');
 @Injectable({providedIn: 'root'})
 export class TvLinkService {
   hosting = false;
+  connecting = false;
+  private watchdog?: ReturnType<typeof setTimeout>;
+  private check?: ReturnType<typeof setInterval>;
   scanning = false;
   listening = false;
   qr = '';
@@ -49,12 +52,13 @@ export class TvLinkService {
   private readonly ready: Promise<unknown>;
 
   constructor(private store: StoreService, private timer: TimerService, private goal: GoalService,
-              private rules: RulesService) {
+              private rules: RulesService, private zone: NgZone) {
     this.ready = Capacitor.isNativePlatform()
-      ? lan.addListener('link', event => this.onEvent(event)) : Promise.resolve();
+      ? lan.addListener('link', event => this.zone.run(() => this.onEvent(event))) : Promise.resolve();
     if (Capacitor.isNativePlatform()) {
-      void this.ready.then(() => lan.state()).then(({sharing}) => {
+      void this.ready.then(() => lan.state()).then(({sharing,phase}) => {
         if (sharing) this.onEvent({state:'sharing', data:''});
+        else if (phase && !this.hosting && !this.scanning) this.monitor(phase);
       });
       this.store.knots$.subscribe(() => this.publish());
       this.timer.state$.subscribe(() => this.publish());
@@ -95,12 +99,53 @@ export class TvLinkService {
     void lan.update(board);
   }
 
+  private monitor(phase: string) {
+    this.stopMonitoring();
+    this.connecting = this.hosting = true;
+    const version = this.generation;
+    let idleChecks = 0;
+    this.onEvent({state:'connecting',data:phase});
+    this.check = setInterval(() => {
+      void lan.state().then(state => {
+        if (!this.connecting || version !== this.generation) return;
+        if (state.sharing) this.onEvent({state:'sharing',data:''});
+        else if (state.phase) this.onEvent({state:'connecting',data:state.phase});
+        else if (state.error) this.onEvent({state:'closed',data:state.error});
+        else if (++idleChecks >= 4) {
+          this.disconnect();
+          this.status = 'El servicio de TV no arrancó en el celular. Cerrá Nudos, volvé a abrirlo y escaneá otro QR.';
+        }
+      }).catch(() => { /* The watchdog also handles an unresponsive bridge. */ });
+    }, 1000);
+    this.watchdog = setTimeout(() => {
+      if (!this.connecting || version !== this.generation) return;
+      this.disconnect();
+      this.status = 'Se agotó el tiempo de conexión. Generá un QR nuevo en la TV y reintentá.';
+    }, 22000);
+  }
+
+  private stopMonitoring() {
+    clearTimeout(this.watchdog);
+    clearInterval(this.check);
+    this.connecting = false;
+  }
+
   private onEvent(event: EventData) {
     if (event.state === 'closed') {
       const active = this.hosting || this.listening;
       this.reset();
-      if (active) this.status = 'Sin vínculo. Revisá la red local y generá un QR nuevo.';
+      if (active) this.status = event.data || 'Sin vínculo. Revisá la red local y generá un QR nuevo.';
+    } else if (event.state === 'connecting' && this.connecting) {
+      const steps: Record<string,string> = {
+        service:'Iniciando el servicio de TV en el celular…',
+        wifi:'Servicio iniciado · Comprobando WiFi…',
+        network:'1/3 · Buscando la TV en la red local…',
+        tls:'2/3 · Verificando la conexión segura…',
+        pair:'3/3 · Esperando confirmación de la TV…'
+      };
+      this.status = steps[event.data] || 'Preparando el vínculo por WiFi…';
     } else if (event.state === 'sharing') {
+      this.stopMonitoring();
       this.hosting = true;
       this.status = 'Compartiendo por WiFi. Podés bloquear el celular.';
       this.publish();
@@ -168,10 +213,14 @@ export class TvLinkService {
           const qr = decode(frame.data, frame.width, frame.height, {inversionAttempts:'dontInvert'})?.data;
           if (qr?.startsWith('NUDOS1|')) {
             this.cancelScan();
-            this.hosting = true;
-            this.status = 'Conectando con la TV…';
+            this.monitor('service');
             try { await lan.share({qr, board:this.local()}); }
-            catch { this.reset(); this.status = 'No se pudo conectar con la TV.'; }
+            catch (error) {
+              if (!this.connecting) return;
+              this.reset();
+              const reason = (error as Error)?.message;
+              this.status = reason?.startsWith('Android') ? reason : 'No se pudo iniciar el vínculo en el celular.';
+            }
             return;
           }
         }
@@ -197,6 +246,7 @@ export class TvLinkService {
   }
 
   private reset() {
+    this.stopMonitoring();
     this.cancelScan();
     this.generation++;
     this.remote = undefined;

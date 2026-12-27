@@ -2,6 +2,9 @@ package com.nudos.app;
 
 import android.app.*;
 import android.content.Intent;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.os.*;
 import androidx.core.app.NotificationCompat;
 import org.json.*;
@@ -21,7 +24,48 @@ public class TvShareService extends Service implements LanChannel.Events {
     private String revision = "";
     private boolean paired;
 
-    static boolean active() { return instance != null; }
+    private static String lastError = "";
+    private volatile String phase = "service";
+    private final Runnable timeout = () -> {
+        if (instance == this && !paired) {
+            lastError = failure(phase);
+            stopSelf();
+        }
+    };
+
+    static boolean paired() { return instance != null && instance.paired; }
+    static String currentPhase() { return instance == null ? "" : instance.phase; }
+    static String lastError() { return lastError; }
+
+    private static String failure(String step) {
+        switch (step) {
+            case "service": return "Android no pudo iniciar el servicio de TV. Reintentá con Nudos abierto.";
+            case "network": return "Red: la TV no responde. Usá la misma red local, sin aislamiento de invitados, y generá otro QR.";
+            case "tls": return "Conexión segura: no se pudo verificar la TV. Revisá la fecha y hora de ambos equipos y generá otro QR.";
+            case "pair": return "La TV no confirmó el código. Volvé a Vincular celular y escaneá el QR nuevo.";
+            case "wifi": return "No se encontró WiFi. Conectá el celular a la red de la TV.";
+            default: return "No se pudo iniciar el vínculo. Generá otro QR en Nudos TV.";
+        }
+    }
+
+    private javax.net.SocketFactory localNetwork() throws java.io.IOException {
+        ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        for (Network network : cm.getAllNetworks()) {
+            NetworkCapabilities caps = cm.getNetworkCapabilities(network);
+            if (caps != null && (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                    || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))) {
+                return network.getSocketFactory();
+            }
+        }
+        throw new java.io.IOException("Sin WiFi");
+    }
+
+    @Override public void phase(String step) {
+        phase = step;
+        main.post(() -> {
+            if (instance == this && !paired) TvLanPlugin.phoneState("connecting", step);
+        });
+    }
 
     static void update(JSONObject latest) {
         if (instance == null) return;
@@ -54,6 +98,27 @@ public class TvShareService extends Service implements LanChannel.Events {
         }
         if (instance != null) return START_NOT_STICKY;
         instance = this;
+        lastError = "";
+        main.postDelayed(timeout, 20000);
+        try {
+            showNotification();
+        } catch (RuntimeException e) {
+            lastError = "Android no pudo iniciar el servicio de TV (" + e.getClass().getSimpleName() + ").";
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        try {
+            board = new JSONObject(intent.getStringExtra("board"));
+            PowerManager manager = (PowerManager) getSystemService(POWER_SERVICE);
+            wake = manager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Nudos:TV");
+            wake.acquire();
+            String qr = intent.getStringExtra("qr");
+            new Thread(() -> connect(qr), "NudosTV-share").start();
+        } catch (Exception e) { lastError = failure("service"); stopSelf(); }
+        return START_NOT_STICKY;
+    }
+
+    private void showNotification() {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager manager = getSystemService(NotificationManager.class);
             manager.createNotificationChannel(new NotificationChannel(CHANNEL, "Vínculo con TV", NotificationManager.IMPORTANCE_LOW));
@@ -62,22 +127,23 @@ public class TvShareService extends Service implements LanChannel.Events {
                 new Intent(this, TvShareService.class).setAction("stop"), PendingIntent.FLAG_IMMUTABLE);
         startForeground(1035, new NotificationCompat.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_menu_share).setOngoing(true)
-                .setContentTitle("Nudos · Compartiendo con TV")
+                .setContentTitle("Nudos · Vínculo con TV")
                 .setContentText("Conexión por red local")
                 .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Desconectar", stop).build());
+    }
+
+    private void connect(String qr) {
         try {
-            board = new JSONObject(intent.getStringExtra("board"));
-            PowerManager manager = (PowerManager) getSystemService(POWER_SERVICE);
-            wake = manager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Nudos:TV");
-            wake.acquire();
-            String qr = intent.getStringExtra("qr");
-            new Thread(() -> {
-                try { channel.connect(qr); }
-                catch (Exception ignored) { /* onDestroy reports disconnect to the UI */ }
-                finally { channel.close(); }
-            }, "NudosTV-share").start();
-        } catch (Exception e) { stopSelf(); }
-        return START_NOT_STICKY;
+            phase("wifi");
+            javax.net.SocketFactory network = localNetwork();
+            phase("qr");
+            channel.connect(qr, network);
+        } catch (Exception e) {
+            String error = failure(phase) + " (" + e.getClass().getSimpleName() + ")";
+            main.post(() -> {
+                if (instance == this && !paired) lastError = error;
+            });
+        } finally { channel.close(); }
     }
 
     public void ready(String qr) {}
@@ -85,7 +151,8 @@ public class TvShareService extends Service implements LanChannel.Events {
         main.post(() -> {
             if (instance != this) return;
             paired = true;
-            TvLanPlugin.phoneState("sharing");
+            main.removeCallbacks(timeout);
+            TvLanPlugin.phoneState("sharing", "");
             publish("", "");
         });
     }
@@ -96,7 +163,7 @@ public class TvShareService extends Service implements LanChannel.Events {
             catch (Exception e) { stopSelf(); }
         });
     }
-    public void closed() { main.post(this::stopSelf); }
+    public void closed() { main.post(() -> { if (instance == this) stopSelf(); }); }
 
     private void publish(String ack, String message) {
         if (!paired) return;
@@ -160,11 +227,12 @@ public class TvShareService extends Service implements LanChannel.Events {
     }
 
     @Override public void onDestroy() {
+        main.removeCallbacks(timeout);
         instance = null;
         paired = false;
         if (wake != null && wake.isHeld()) wake.release();
         new Thread(channel::close).start();
-        TvLanPlugin.phoneState("closed");
+        TvLanPlugin.phoneState("closed", lastError);
         super.onDestroy();
     }
 }
