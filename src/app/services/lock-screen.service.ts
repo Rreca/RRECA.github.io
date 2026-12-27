@@ -57,7 +57,9 @@ export class LockScreenService {
       try {
         const knot = this.store.getKnotById(a.knotId);
         if (!knot) continue;
-        if (a.type === 'DONE' && knot.status !== 'DONE') {
+        if (a.type === 'TV_DONE' && (knot.status === 'DOING' || knot.status === 'UNLOCKABLE')) {
+          this.rules.transitionToDone(a.knotId, true);
+        } else if (a.type === 'DONE' && knot.status !== 'DONE') {
           this.timer.stop('DONE_FROM_NOTIFICATION');
           this.rules.transitionToDone(a.knotId, true);
         } else if (a.type === 'START' && knot.status === 'UNLOCKABLE') {

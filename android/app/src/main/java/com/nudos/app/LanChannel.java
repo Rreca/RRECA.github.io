@@ -1,0 +1,172 @@
+package com.nudos.app;
+
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.security.*;
+import java.security.cert.CertificateException;
+import java.security.cert.X509Certificate;
+import java.util.concurrent.*;
+import javax.net.ssl.*;
+
+/** One paired peer per listener. The QR carries the certificate pin and a one-use secret. */
+final class LanChannel implements Closeable {
+    interface Events {
+        void ready(String qr);
+        void connected();
+        void received(String value);
+        void closed();
+    }
+
+    private final Events events;
+    private final ScheduledExecutorService writer = Executors.newSingleThreadScheduledExecutor();
+    private volatile SSLServerSocket listener;
+    private volatile SSLSocket peer;
+    private volatile boolean closed;
+    private static final int MAX_FRAME = 256 * 1024;
+
+    LanChannel(Events events) { this.events = events; }
+
+    static String hex(byte[] data) {
+        StringBuilder out = new StringBuilder();
+        for (byte b : data) out.append(Integer.toHexString(256 + (b & 255)).substring(1));
+        return out.toString();
+    }
+
+    static String fingerprint(X509Certificate cert) throws GeneralSecurityException {
+        return hex(MessageDigest.getInstance("SHA-256").digest(cert.getEncoded()));
+    }
+
+    static InetAddress address(String value) throws IOException {
+        if (!value.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}")) throw new IOException();
+        InetAddress result = InetAddress.getByName(value);
+        if (!(result instanceof Inet4Address) || !result.isSiteLocalAddress()) throw new IOException();
+        return result;
+    }
+
+    void listen(InetAddress ip, KeyManager[] keys, X509Certificate certificate) throws Exception {
+        SSLContext context = SSLContext.getInstance("TLS");
+        context.init(keys, null, null);
+        byte[] bytes = new byte[24];
+        new SecureRandom().nextBytes(bytes);
+        String secret = hex(bytes);
+        try (SSLServerSocket server = (SSLServerSocket) context.getServerSocketFactory().createServerSocket(0, 3, ip)) {
+            listener = server;
+            if (closed) return;
+            server.setSoTimeout(1000);
+            long expires = System.nanoTime() + TimeUnit.MINUTES.toNanos(3);
+            events.ready("NUDOS1|" + ip.getHostAddress() + "|" + server.getLocalPort() + "|" +
+                    fingerprint(certificate) + "|" + secret);
+            while (!closed && System.nanoTime() < expires) {
+                try (SSLSocket socket = (SSLSocket) server.accept()) {
+                    if (accept(socket, secret, server)) return;
+                } catch (IOException e) {
+                    if (server.isClosed()) return;
+                }
+            }
+        }
+    }
+
+    boolean accept(SSLSocket socket, String secret, Closeable listener) throws IOException {
+        peer = socket;
+        socket.setSoTimeout(5000);
+        socket.startHandshake();
+        DataInputStream in = new DataInputStream(socket.getInputStream());
+        if (!MessageDigest.isEqual(read(in).getBytes(StandardCharsets.UTF_8),
+                secret.getBytes(StandardCharsets.UTF_8))) return false;
+        listener.close();
+        session(socket, in);
+        return true;
+    }
+
+    void connect(String qr) throws Exception {
+        String[] parts = qr.split("\\|", -1);
+        if (parts.length != 5 || !"NUDOS1".equals(parts[0]) || !parts[3].matches("[a-f0-9]{64}")
+                || !parts[4].matches("[a-f0-9]{48}")) throw new IOException();
+        InetAddress ip = address(parts[1]);
+        int port = Integer.parseInt(parts[2]);
+        SSLContext context = clientContext(parts[3]);
+        try (SSLSocket socket = (SSLSocket) context.getSocketFactory().createSocket()) {
+            peer = socket;
+            if (closed) return;
+            socket.connect(new InetSocketAddress(ip, port), 8000);
+            authenticate(socket, parts[4]);
+        }
+    }
+
+    static SSLContext clientContext(String pin) throws Exception {
+        X509TrustManager trust = new X509TrustManager() {
+            public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
+            public void checkClientTrusted(X509Certificate[] chain, String type) throws CertificateException {
+                throw new CertificateException();
+            }
+            public void checkServerTrusted(X509Certificate[] chain, String type) throws CertificateException {
+                try {
+                    if (chain == null || chain.length == 0 || !fingerprint(chain[0]).equals(pin))
+                        throw new CertificateException("TV desconocida");
+                    chain[0].checkValidity();
+                } catch (GeneralSecurityException e) { throw new CertificateException(e); }
+            }
+        };
+        SSLContext context = SSLContext.getInstance("TLS");
+        context.init(null, new TrustManager[]{trust}, null);
+        return context;
+    }
+
+    void authenticate(SSLSocket socket, String secret) throws IOException {
+        peer = socket;
+        socket.setSoTimeout(8000);
+        socket.startHandshake();
+        write(socket, secret);
+        DataInputStream in = new DataInputStream(socket.getInputStream());
+        if (!"ready".equals(read(in))) throw new IOException();
+        session(socket, in);
+    }
+
+    private void session(SSLSocket socket, DataInputStream in) throws IOException {
+        if (closed) return;
+        socket.setSoTimeout(45000);
+        socket.setTcpNoDelay(true);
+        if (!socket.getUseClientMode()) write(socket, "ready");
+        writer.scheduleWithFixedDelay(() -> send(""), 12, 12, TimeUnit.SECONDS);
+        events.connected();
+        while (!closed) {
+            String value = read(in);
+            if (!value.isEmpty()) events.received(value);
+        }
+    }
+
+    private static String read(DataInputStream in) throws IOException {
+        int length = in.readInt();
+        if (length < 0 || length > MAX_FRAME) throw new IOException();
+        byte[] data = new byte[length];
+        in.readFully(data);
+        return new String(data, StandardCharsets.UTF_8);
+    }
+
+    private static void write(SSLSocket socket, String value) throws IOException {
+        byte[] data = value.getBytes(StandardCharsets.UTF_8);
+        if (data.length > MAX_FRAME) throw new IOException();
+        DataOutputStream out = new DataOutputStream(socket.getOutputStream());
+        out.writeInt(data.length);
+        out.write(data);
+        out.flush();
+    }
+
+    void send(String value) {
+        try {
+            writer.execute(() -> {
+                try { write(peer, value); } catch (IOException e) { close(); }
+            });
+        } catch (RejectedExecutionException ignored) { /* Session already closed. */ }
+    }
+
+    @Override public synchronized void close() {
+        if (closed) return;
+        closed = true;
+        writer.shutdownNow();
+        try { if (listener != null) listener.close(); } catch (IOException ignored) {}
+        try { if (peer != null) peer.close(); } catch (IOException ignored) {}
+        events.closed();
+    }
+}

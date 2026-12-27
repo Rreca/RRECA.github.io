@@ -1,5 +1,5 @@
 <main class="tv">
-  <header><strong>◎ &nbsp; NUDOS</strong><span>{{ linked ? 'Celular · Gist' : 'Este televisor' }} &nbsp; / &nbsp; {{ now | date:'HH:mm' }}</span></header>
+  <header><strong>◎ &nbsp; NUDOS</strong><span>{{ linked ? 'Celular · WiFi' : 'Este televisor' }} &nbsp; / &nbsp; {{ now | date:'HH:mm' }}</span></header>
   <section [ngSwitch]="page">
     <div *ngSwitchCase="'home'" class="dashboard">
       <article>
@@ -12,7 +12,7 @@
           <button *ngIf="current" (click)="go('confirm')">✓ Hecho</button>
           <button *ngIf="!linked && board.items.length < 3" (click)="go('new')">＋ Crear nudo</button>
           <button (click)="go('unlock')">Desbloqueo mental</button>
-          <button *ngIf="!linked && !left" (click)="go('link')">Vincular celular</button>
+          <button *ngIf="!linked && !left" (click)="connect()">Vincular celular</button>
           <button *ngIf="linked" (click)="disconnect()">Volver al modo local</button>
         </div>
       </article>
@@ -29,13 +29,15 @@
       <input placeholder="¿Qué querés hacer?" maxlength="120" [(ngModel)]="title" (keydown.enter)="create()">
       <button class="accent" (click)="create()">Guardar</button><button (click)="back()">Volver</button>
     </div>
-    <div *ngSwitchCase="'link'">
-      <h1>Vincular celular</h1>
-      <p>En el celular, abrí Análisis → Datos y activá «Compartir con TV». Usá el mismo Gist secreto. Mantené la app abierta.</p>
-      <input placeholder="ID del Gist" [(ngModel)]="id" autocomplete="off">
-      <input type="password" placeholder="Token de GitHub con permiso gist" [(ngModel)]="token" autocomplete="off">
-      <button class="accent" (click)="connect()">Conectar</button><button (click)="back()">Volver</button>
-      <p>La TV usa el token solo en esta sesión. La lista local queda separada.</p>
+    <div *ngSwitchCase="'link'" class="dashboard">
+      <article>
+        <small>RED LOCAL</small><h1>Vincular celular</h1>
+        <p>Conectá ambos dispositivos a la misma red.</p>
+        <p>En Nudos, abrí Análisis → Datos → Escanear QR de la TV.</p>
+        <button (click)="back()">Volver</button>
+        <button *ngIf="!link.listening" (click)="connect()">Nuevo QR</button>
+      </article>
+      <img *ngIf="link.qr" [src]="link.qr" alt="QR para vincular Nudos" style="width:100%;image-rendering:pixelated">
     </div>
     <div *ngSwitchCase="'unlock'">
       <small>DESBLOQUEO MENTAL</small><h1>¿Qué te está frenando?</h1>

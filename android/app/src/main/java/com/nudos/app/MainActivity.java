@@ -15,6 +15,7 @@ public class MainActivity extends BridgeActivity {
                 .setAndroidScheme("https").setInitialFocus(true).setAppendedUserAgentString("NudosTV").create();
         }
         registerPlugin(TimerPlugin.class);
+        registerPlugin(TvLanPlugin.class);
         registerPlugin(WidgetBridgePlugin.class);
         registerPlugin(LockScreenPlugin.class);
         super.onCreate(savedInstanceState);

@@ -17,8 +17,7 @@ export class TvPage implements OnInit, OnDestroy {
   board: Board = this.link.local();
   selected = '';
   title = '';
-  id = '';
-  token = '';
+  private wasLinked = false;
   error = '';
   now = Date.now();
   mode = 0;
@@ -57,9 +56,14 @@ export class TvPage implements OnInit, OnDestroy {
     const previous = this.board;
     this.now = Date.now();
     this.board = this.link.remote || this.link.local();
+    if (this.wasLinked && !this.linked) {
+      this.selected = '';
+      this.go('home');
+    }
+    this.wasLinked = this.linked;
     if (this.waiting && this.linked) {
       this.waiting = false;
-      this.token = this.selected = '';
+      this.selected = '';
       this.go('home');
     }
     if (this.board.running && this.board.until > this.now && this.board.until !== previous.until) {
@@ -97,6 +101,7 @@ export class TvPage implements OnInit, OnDestroy {
   }
 
   act(action: Action) {
+    if (this.wasLinked !== this.linked) { this.update(); return; }
     const id = action === 'stop' ? this.board.running : this.current?.id;
     if (!id || this.link.pending) return;
     if (this.linked) {
@@ -118,16 +123,15 @@ export class TvPage implements OnInit, OnDestroy {
   }
 
   connect() {
-    if (!this.id.trim() || !this.token.trim()) { this.error = 'Completá los dos campos.'; return; }
-    this.error = '';
+    this.go('link');
     this.waiting = true;
-    this.link.connect(this.id, this.token);
+    void this.link.listen();
   }
 
   disconnect() {
     this.link.disconnect();
     this.waiting = false;
-    this.token = this.selected = '';
+    this.selected = '';
     this.go('home');
     this.update();
   }

@@ -3,7 +3,7 @@ import { StoreService } from '../services/store.service';
 import { TimerService } from '../services/timer.service';
 import { GoalService } from '../services/goal.service';
 import { RulesService } from '../services/rules.service';
-import { GistSyncService } from '../services/gist-sync.service';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { generateUUID } from '../utils/utils';
 
 export type Action = 'start' | 'short' | 'stop' | 'done';
@@ -15,52 +15,51 @@ export interface Board {
   until: number;
   total: number;
 }
-interface Snapshot extends Board { session: string; ack: string; message: string; published: number; }
-interface Command {
-  session: string; id: string; action: Action; knot: string; updated: number; at: number; until: number;
+interface Snapshot extends Board {
+  revision: string;
+  ack: string;
+  message: string;
+  clock: number;
+  remaining: number;
 }
-interface Credentials { id: string; token: string; }
-const BOARD = 'nudos-tv.json';
-const COMMAND = 'nudos-tv-action.json';
-
-async function request(auth: Credentials, file: string, value?: object) {
-  if (!/^[a-f0-9]{5,64}$/i.test(auth.id) || !auth.token) throw Error('Revisá ID y token.');
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12000);
-  try {
-    const response = await fetch('https://api.github.com/gists/' + auth.id, {
-      signal: controller.signal, cache: 'no-store', redirect: 'error',
-      headers: { Authorization: 'Bearer ' + auth.token, 'Content-Type': 'application/json' },
-      ...(value ? { method: 'PATCH', body: JSON.stringify({files: {[file]: {content: JSON.stringify(value)}}}) } : {})
-    });
-    if (!response.ok) throw Error('Revisá conexión, ID y permisos del token.');
-    const gist = await response.json();
-    if (gist.public !== false || gist.fork_of) throw Error('Usá un Gist secreto propio.');
-    if (value) return;
-    const source = gist.files[file];
-    if (source?.truncated) throw Error('Archivo de TV demasiado grande.');
-    return source ? JSON.parse(source.content) : null;
-  } finally { clearTimeout(timeout); }
+interface EventData { state: string; data: string; }
+interface LanPlugin {
+  addListener(name: 'link', handler: (value: EventData) => void): Promise<unknown>;
+  state(): Promise<{sharing: boolean}>;
+  listen(): Promise<void>;
+  share(opts: {qr: string; board: Board}): Promise<void>;
+  stop(): Promise<void>;
+  update(board: Board): Promise<void>;
+  send(cmd: {id: string; action: Action; knot: string; revision: string}): Promise<void>;
 }
+const lan = registerPlugin<LanPlugin>('TvLan');
 
 @Injectable({providedIn: 'root'})
 export class TvLinkService {
   hosting = false;
+  scanning = false;
+  listening = false;
+  qr = '';
   status = '';
   remote?: Snapshot;
   pending = '';
-  private auth?: Credentials;
-  private interval?: ReturnType<typeof setInterval>;
-  private busy = false;
-  private sent = '';
-  private ack = '';
-  private message = '';
-  private session = '';
-  private pendingAt = 0;
-  private published = 0;
+  private preview?: HTMLVideoElement;
+  private generation = 0;
+  private lastBoard = '';
+  private readonly ready: Promise<unknown>;
 
   constructor(private store: StoreService, private timer: TimerService, private goal: GoalService,
-              private rules: RulesService, private gist: GistSyncService) {}
+              private rules: RulesService) {
+    this.ready = Capacitor.isNativePlatform()
+      ? lan.addListener('link', event => this.onEvent(event)) : Promise.resolve();
+    if (Capacitor.isNativePlatform()) {
+      void this.ready.then(() => lan.state()).then(({sharing}) => {
+        if (sharing) this.onEvent({state:'sharing', data:''});
+      });
+      this.store.knots$.subscribe(() => this.publish());
+      this.timer.state$.subscribe(() => this.publish());
+    }
+  }
 
   local(): Board {
     const t = this.timer.snapshot;
@@ -87,92 +86,134 @@ export class TvLinkService {
     }
   }
 
-  host() {
-    this.disconnect();
-    this.hosting = true;
-    this.session = generateUUID();
-    this.begin({id:this.gist.getGistId(), token:this.gist.getToken()});
+  publish() {
+    if (!this.hosting) return;
+    const board = this.local();
+    const json = JSON.stringify(board);
+    if (json === this.lastBoard) return;
+    this.lastBoard = json;
+    void lan.update(board);
   }
 
-  connect(id: string, token: string) {
-    this.disconnect();
-    this.begin({id:id.trim(), token:token.trim()});
+  private onEvent(event: EventData) {
+    if (event.state === 'closed') {
+      const active = this.hosting || this.listening;
+      this.reset();
+      if (active) this.status = 'Sin vínculo. Revisá la red local y generá un QR nuevo.';
+    } else if (event.state === 'sharing') {
+      this.hosting = true;
+      this.status = 'Compartiendo por WiFi. Podés bloquear el celular.';
+      this.publish();
+    } else if (this.listening && event.state === 'qr') {
+      void this.drawQR(event.data);
+    } else if (this.listening && event.state === 'paired') {
+      this.qr = '';
+      this.status = 'Recibiendo nudos…';
+    } else if (this.listening && event.state === 'board') {
+      try {
+        const b: Snapshot = JSON.parse(event.data);
+        if (!Array.isArray(b.items) || !b.revision || !Number.isFinite(b.remaining)) throw Error();
+        // The TV clock may differ from the phone clock. Keep one local deadline per timer.
+        b.until = !b.clock ? 0 : this.remote?.clock === b.clock ? this.remote.until : Date.now() + b.remaining;
+        this.remote = b;
+        if (this.pending === b.ack) this.pending = '';
+        this.status = b.message;
+      } catch { this.disconnect(); }
+    }
   }
 
-  private begin(auth: Credentials) {
-    this.auth = auth;
-    this.status = 'Conectando…';
-    void this.poll(auth);
-    this.interval = setInterval(() => void this.poll(auth), 8000);
+  async listen() {
+    this.listening = true;
+    this.status = 'Preparando el QR…';
+    try {
+      await this.ready;
+      if (this.listening) await lan.listen();
+    } catch { this.reset(); this.status = 'Se necesita Nudos TV en una red local.'; }
+  }
+
+  private async drawQR(data: string) {
+    const version = this.generation;
+    const mod = await import('qrcode-generator');
+    if (!this.listening || this.remote || version !== this.generation) return;
+    const factory = (mod as unknown as {default?: typeof mod}).default || mod;
+    const code = factory(0, 'M');
+    code.addData(data);
+    code.make();
+    this.qr = code.createDataURL(8, 32);
+    this.status = 'QR válido por 3 minutos · Un celular por sesión';
+  }
+
+  async scan(video: HTMLVideoElement) {
+    this.cancelScan();
+    const version = this.generation;
+    this.preview = video;
+    this.scanning = true;
+    this.status = 'Apuntá al QR de Nudos TV.';
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}});
+      if (version !== this.generation) { stream.getTracks().forEach(t => t.stop()); return; }
+      video.srcObject = stream;
+      await video.play();
+      const decode = (await import('jsqr')).default;
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d')!;
+      while (version === this.generation) {
+        if (document.hidden) { this.cancelScan(); return; }
+        const scale = Math.min(1, 960 / Math.max(video.videoWidth, video.videoHeight));
+        canvas.width = video.videoWidth * scale;
+        canvas.height = video.videoHeight * scale;
+        if (canvas.width && canvas.height) {
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const qr = decode(frame.data, frame.width, frame.height, {inversionAttempts:'dontInvert'})?.data;
+          if (qr?.startsWith('NUDOS1|')) {
+            this.cancelScan();
+            this.hosting = true;
+            this.status = 'Conectando con la TV…';
+            try { await lan.share({qr, board:this.local()}); }
+            catch { this.reset(); this.status = 'No se pudo conectar con la TV.'; }
+            return;
+          }
+        }
+        await new Promise(resolve => setTimeout(resolve, 170));
+      }
+    } catch {
+      if (version !== this.generation) return;
+      this.cancelScan();
+      this.status = 'No se pudo leer el QR. Revisá el permiso de cámara.';
+    }
+  }
+
+  cancelScan() {
+    if (!this.scanning) return;
+    this.generation++;
+    this.scanning = false;
+    this.status = '';
+    if (this.preview) {
+      (this.preview.srcObject as MediaStream | null)?.getTracks().forEach(t => t.stop());
+      this.preview.srcObject = null;
+      this.preview = undefined;
+    }
+  }
+
+  private reset() {
+    this.cancelScan();
+    this.generation++;
+    this.remote = undefined;
+    this.hosting = this.listening = false;
+    this.status = this.pending = this.qr = this.lastBoard = '';
   }
 
   disconnect() {
-    clearInterval(this.interval);
-    this.auth = this.remote = undefined;
-    this.hosting = this.busy = false;
-    this.status = this.pending = this.sent = this.ack = this.message = '';
+    this.reset();
+    void lan.stop();
   }
 
   async send(action: Action, knot: string) {
-    const auth = this.auth, b = this.remote;
-    const item = b?.items.find(k => k.id === knot);
-    if (!auth || !b || !item || this.pending) return;
+    const b = this.remote;
+    if (!b || this.pending || !b.items.some(item => item.id === knot)) return;
     this.pending = generateUUID();
-    this.pendingAt = Date.now();
-    const cmd: Command = {session:b.session, id:this.pending, knot, action, updated:item.updated,
-      at:this.pendingAt, until:b.until};
-    try { await request(auth, COMMAND, cmd); }
-    catch { if (auth === this.auth) { this.pending = ''; this.status = 'Sin confirmar. Revisá la conexión.'; } }
-  }
-
-  private async poll(auth: Credentials) {
-    if (this.busy || document.hidden || auth !== this.auth) return;
-    this.busy = true;
-    try {
-      if (this.hosting) {
-        const cmd: Command | null = await request(auth, COMMAND);
-        if (auth !== this.auth) return;
-        if (cmd && cmd.session === this.session && cmd.id && cmd.id !== this.ack) {
-          this.ack = cmd.id;
-          this.message = '';
-          const b = this.local();
-          if (!(Math.abs(Date.now() - cmd.at) < 45000) || cmd.until !== b.until ||
-              !b.items.some(k => k.id === cmd.knot && k.updated === cmd.updated) ||
-              !['start','short','done','stop'].includes(cmd.action)) {
-            this.message = 'El estado cambió. Intentá otra vez.';
-          } else {
-            try { this.apply(cmd.action, cmd.knot); }
-            catch (e) { this.message = (e as Error).message; }
-          }
-        }
-        const board = {...this.local(), session:this.session, ack:this.ack, message:this.message};
-        const json = JSON.stringify(board);
-        if (this.sent !== json || Date.now() - this.published > 120000) {
-          const published = Date.now();
-          await request(auth, BOARD, {...board, published});
-          if (auth !== this.auth) return;
-          this.published = published;
-          this.sent = json;
-        }
-        this.status = 'Compartiendo con TV · mantené Nudos abierto';
-      } else {
-        const b: Snapshot = await request(auth, BOARD);
-        if (auth !== this.auth) return;
-        if (!b?.session || !Array.isArray(b.items) || !(Math.abs(Date.now() - b.published) < 160000)) {
-          throw Error('Activá Compartir con TV en el celular.');
-        }
-        this.remote = b;
-        this.status = b.message || '';
-        if (this.pending && b.ack === this.pending) this.pending = '';
-        if (this.pending && Date.now() - this.pendingAt > 50000) {
-          this.pending = '';
-          this.status = 'Sin respuesta. Abrí Nudos en el celular.';
-        }
-      }
-    } catch (e) {
-      if (auth === this.auth) this.status = e instanceof TypeError ? 'Sin conexión. Reintentando…' : (e as Error).message;
-    } finally {
-      if (auth === this.auth) this.busy = false;
-    }
+    try { await lan.send({id:this.pending, action, knot, revision:b.revision}); }
+    catch { this.disconnect(); this.status = 'Se perdió la conexión.'; }
   }
 }

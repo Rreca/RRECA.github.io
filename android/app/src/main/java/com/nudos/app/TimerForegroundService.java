@@ -110,6 +110,7 @@ public class TimerForegroundService extends Service {
         startForeground(NOTIFICATION_ID, notification);
 
         running = true;
+        TvShareService.timerChanged();
 
         // Start the countdown
         if (countDownTimer != null) {
@@ -153,6 +154,7 @@ public class TimerForegroundService extends Service {
         super.onDestroy();
         running = false;
         instance = null;
+        TvShareService.timerChanged();
         NudosWidget.refresh(this);
 
         if (countDownTimer != null) {

@@ -1,7 +1,7 @@
 import { registerPlugin } from '@capacitor/core';
 
 export interface LockScreenAction {
-  type: 'DONE' | 'START';
+  type: 'DONE' | 'START' | 'TV_DONE';
   knotId: string;
   at: number;
 }

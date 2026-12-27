@@ -78,7 +78,10 @@ export class InsightsPage implements OnInit, OnDestroy {
     this.render();
   }
 
+  ionViewWillLeave(): void { this.tv.cancelScan(); }
+
   ngOnDestroy(): void {
+    this.tv.cancelScan();
     this.sub?.unsubscribe();
     this.filterSub?.unsubscribe();
   }
@@ -163,6 +166,7 @@ export class InsightsPage implements OnInit, OnDestroy {
 
   saveGoal(): void {
     this.goal.setDailyGoal(this.goalInput);
+    this.tv.publish();
     this.render();
   }
 
