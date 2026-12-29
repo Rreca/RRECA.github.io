@@ -1,9 +1,11 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, DestroyRef, OnInit } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { warningOutline } from 'ionicons/icons';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
   IonHeader, IonToolbar, IonTitle, IonContent, IonButton,
-  IonItem, IonLabel, IonInput, IonSelect, IonSelectOption,
+  IonFooter, IonIcon,
   IonButtons, ModalController, AlertController,
 } from '@ionic/angular/standalone';
 
@@ -18,11 +20,12 @@ import { generateUUID } from '../../utils/utils';
 @Component({
   selector: 'app-capture-modal',
   templateUrl: './capture-modal.component.html',
+  styleUrls: ['./capture-modal.component.scss'],
   standalone: true,
   imports: [
     CommonModule, FormsModule,
     IonHeader, IonToolbar, IonTitle, IonContent, IonButton,
-    IonItem, IonLabel, IonInput, IonSelect, IonSelectOption, IonButtons,
+    IonFooter, IonIcon, IonButtons,
   ],
 })
 export class CaptureModalComponent implements OnInit {
@@ -39,7 +42,21 @@ export class CaptureModalComponent implements OnInit {
   showEstMinutes = true;
   showExternalWait = false;
 
-  systemFullMessage = '';
+  readonly warningIcon = warningOutline;
+  chainCounts = new Map<string, number>();
+  readonly levels = [1, 2, 3, 4, 5];
+  warning: { reason: string; action: string } | null = null;
+
+  get chainChoice(): string {
+    return this.selectedChainId ? 'id:' + this.selectedChainId : this.chainOption;
+  }
+
+  selectChain(choice: string): void {
+    this.chainOption = choice === 'none' || choice === 'new' ? choice : 'existing';
+    this.selectedChainId = this.chainOption === 'existing' ? choice.slice(3) : null;
+    this.chainNameError = this.chainCapacityError = '';
+  }
+
 
   // Chain selection fields
   chainOption: 'none' | 'new' | 'existing' = 'none';
@@ -49,6 +66,7 @@ export class CaptureModalComponent implements OnInit {
   chainCapacityError = '';
 
   constructor(
+    private destroyRef: DestroyRef,
     private modal: ModalController,
     private alert: AlertController,
     private store: StoreService,
@@ -58,11 +76,37 @@ export class CaptureModalComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
-    const result = this.rules.canCaptureNewKnot();
-    if (!result.canCapture) {
-      this.systemFullMessage = result.message;
-    }
+    this.store.knots$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(knots => {
+      this.chainCounts.clear();
+      for (const { chainId } of knots) {
+        if (chainId) this.chainCounts.set(chainId, (this.chainCounts.get(chainId) ?? 0) + 1);
+      }
+      this.updateWarning();
+    });
     this.refreshFields();
+  }
+
+  private updateWarning(): void {
+    const result = this.rules.canCaptureNewKnot();
+    if (result.canCapture) {
+      this.warning = null;
+      return;
+    }
+
+    const doing = !this.rules.canStartDoing();
+    const full = !this.rules.canMoveToUnlockable();
+    const count = this.store.getKnots().filter(k => k.status === 'UNLOCKABLE').length;
+    const reasons = [];
+    if (doing) reasons.push('un nudo en progreso');
+    if (full) reasons.push(count + ' nudos desbloqueables');
+    const resolve = count === 3 ? 'al menos un nudo desbloqueable' : 'al menos ' + (count - 2) + ' nudos desbloqueables';
+    this.warning = {
+      reason: 'Tenés ' + reasons.join(' y ') + '.' +
+        (result.stale24h ? ' Hace más de 24 horas que no tocás los desbloqueables.' : ''),
+      action: doing
+        ? 'Terminá el nudo en progreso' + (full ? ' y resolvé ' + resolve : '') + '.'
+        : 'Resolvé ' + resolve + ' sin dejar otro en progreso.',
+    };
   }
 
   onReasonChange(): void {
@@ -77,7 +121,7 @@ export class CaptureModalComponent implements OnInit {
   }
 
   get chains(): Chain[] {
-    return this.chainService.getChains().sort((a, b) => b.createdAt - a.createdAt);
+    return [...this.chainService.getChains()].sort((a, b) => b.createdAt - a.createdAt);
   }
 
   getChainKnotCount(chainId: string): number {
@@ -85,7 +129,8 @@ export class CaptureModalComponent implements OnInit {
   }
 
   async submit(): Promise<void> {
-    if (this.systemFullMessage) return;
+    this.updateWarning();
+    if (this.warning) return;
 
     // Chain validation
     this.chainNameError = '';
