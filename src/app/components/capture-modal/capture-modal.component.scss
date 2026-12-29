@@ -1,0 +1,80 @@
+:host {
+  --surface: white;
+  --ink: var(--color-gray-900);
+  --muted: var(--color-gray-600);
+  --line: var(--color-gray-200);
+  --warning-bg: var(--color-warning-soft);
+  --accent: var(--color-primary);
+}
+
+@media (prefers-color-scheme: dark) {
+  :host {
+    color-scheme: dark;
+    --surface: #1e293b;
+    --ink: var(--color-gray-50);
+    --muted: var(--color-gray-200);
+    --line: #64748b;
+    --warning-bg: #392a16;
+    --color-warning: #fbbf24;
+    --accent: var(--color-primary-mid);
+  }
+  ion-content { --background: var(--color-gray-900); }
+  .field [role=alert] { color: #fca5a5; }
+}
+
+ion-toolbar { --background: var(--surface); --color: var(--ink); }
+ion-header ion-button { --color: var(--accent); }
+main { padding: 16px; color: var(--ink); }
+.field label, legend {
+  color: var(--muted);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+.field [role=alert] { color: #b91c1c; margin-top: 6px; }
+.field input, .field select {
+  color-scheme: inherit;
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  font-size: 16px;
+  min-height: 48px;
+}
+.field input::placeholder { color: var(--muted); }
+details { border-top: 1px solid var(--line); }
+summary { padding: 16px 0; color: var(--accent); font-weight: 600; cursor: pointer; }
+fieldset { padding: 0; border: 0; margin: 0 0 14px; min-width: 0; }
+legend { text-transform: uppercase; letter-spacing: .05em; padding: 0 0 5px; }
+.levels { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+button {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  min-height: 48px;
+  color: var(--ink);
+  font-size: 16px;
+}
+button[aria-pressed=true] {
+  background: var(--color-primary);
+  color: white;
+  border-color: transparent;
+  font-weight: 800;
+  box-shadow: inset 0 0 0 2px white, 0 0 0 1px var(--color-primary);
+}
+main :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.warning {
+  background: var(--warning-bg);
+  border: 1px solid var(--color-warning);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  line-height: 1.5;
+}
+h2 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 19px; font-weight: 700; }
+ion-icon { color: var(--color-warning); font-size: 24px; }
+p { margin: 8px 0 14px; }
+ul { margin: 4px 0 14px; padding-left: 20px; }
+ion-footer ion-button {
+  --border-radius: 14px;
+  --background: var(--color-primary);
+  font-weight: 700;
+  min-height: 48px;
+  margin: 8px 16px;
+}

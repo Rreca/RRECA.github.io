@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
 import { CaptureModalComponent } from './capture-modal.component';
 import { ModalController, AlertController } from '@ionic/angular/standalone';
@@ -31,6 +31,7 @@ function makeKnot(overrides: Partial<Knot> = {}): Knot {
 }
 
 describe('CaptureModalComponent - Chain Flow', () => {
+  let fixture: ComponentFixture<CaptureModalComponent>;
   let component: CaptureModalComponent;
   let store: StoreService;
   let chainService: ChainService;
@@ -57,7 +58,7 @@ describe('CaptureModalComponent - Chain Flow', () => {
       schemas: [CUSTOM_ELEMENTS_SCHEMA],
     });
 
-    const fixture = TestBed.createComponent(CaptureModalComponent);
+    fixture = TestBed.createComponent(CaptureModalComponent);
     component = fixture.componentInstance;
     store = TestBed.inject(StoreService);
     chainService = TestBed.inject(ChainService);
@@ -149,7 +150,7 @@ describe('CaptureModalComponent - Chain Flow', () => {
     // Create a chain and add 50 knots to it
     const chain = chainService.createChain('Full chain');
     for (let i = 0; i < 50; i++) {
-      const knot = makeKnot({ id: `k-${i}` });
+      const knot = makeKnot({ id: `k-${i}`, status: 'SOMEDAY' });
       store.createKnot(knot);
       chainService.addKnotToChain(knot.id, chain.id);
     }
@@ -279,4 +280,102 @@ describe('CaptureModalComponent - Chain Flow', () => {
     expect(component.chainCapacityError).toBe('Seleccioná una cadena.');
     expect(store.getKnots().length).toBe(0);
   });
+
+  it('offers quick capture and keeps optional values when collapsed', async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const details = root.querySelector('details')!;
+    expect(details.open).toBeFalse();
+    expect(root.querySelector('.warning')).toBeNull();
+    expect(root.querySelectorAll('ion-footer ion-button').length).toBe(1);
+    expect(root.querySelectorAll('#chain option').length).toBe(2);
+    details.open = true;
+    const groups = root.querySelectorAll('.levels');
+    for (const group of Array.from(groups)) {
+      expect(group.querySelectorAll('button').length).toBe(5);
+      expect(group.querySelector('[aria-pressed=true]')?.textContent?.trim()).toBe('3');
+    }
+    groups[0].querySelectorAll('button')[0].click();
+    groups[1].querySelectorAll('button')[4].click();
+    component.title = 'Prueba';
+    component.contextPick = 'WORK';
+    component.nextStep = 'Abrir correo';
+    details.open = false;
+    await component.submit();
+    expect(store.getKnots()[0]).toEqual(jasmine.objectContaining({
+      weight: 1, impact: 5, context: 'WORK', contextSource: 'MANUAL', nextStep: 'Abrir correo',
+    }));
+  });
+
+  it('switches chain modes in a single selector and clears stale errors', async () => {
+    const chain = chainService.createChain('Trabajo');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const select = root.querySelector('select')!;
+    const choose = (index: number) => {
+      select.selectedIndex = index;
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    };
+    choose(1);
+    expect(root.querySelector('#chainName')).toBeTruthy();
+    await component.submit();
+    expect(component.chainNameError).toBeTruthy();
+    choose(2);
+    expect(component.selectedChainId).toBe(chain.id);
+    expect(component.chainNameError).toBe('');
+    expect(root.querySelector('#chainName')).toBeNull();
+    choose(0);
+    expect(component.selectedChainId).toBeNull();
+    expect(component.chainOption).toBe('none');
+  });
+
+  for (const [doing, count] of [[true, 0], [false, 3], [true, 3], [true, 4]] as const) {
+    it(`blocks capture and explains doing=${doing}, unlockables=${count}`, async () => {
+      fixture.detectChanges();
+      const knots = Array.from({ length: count }, () => makeKnot());
+      if (doing) knots.push(makeKnot({ status: 'DOING' }));
+      store.saveKnots(knots);
+      fixture.detectChanges();
+      const root: HTMLElement = fixture.nativeElement;
+      expect(root.querySelectorAll('.warning').length).toBe(1);
+      expect(component.warning?.reason.includes('en progreso')).toBe(doing);
+      expect(component.warning?.reason.includes(count + ' nudos desbloqueables')).toBe(count >= 3);
+      expect(component.warning?.action.includes('Terminá')).toBe(doing);
+      expect(component.warning?.action.toLowerCase().includes('resolvé')).toBe(count >= 3);
+      expect(root.querySelector<HTMLIonButtonElement>('ion-footer ion-button')?.disabled).toBeTrue();
+      component.title = 'Bloqueado';
+      await component.submit();
+      expect(store.getKnots().length).toBe(knots.length);
+      store.saveKnots([makeKnot(), makeKnot()]);
+      fixture.detectChanges();
+      expect(root.querySelector('.warning')).toBeNull();
+      expect(root.querySelector<HTMLIonButtonElement>('ion-footer ion-button')?.disabled).toBeFalse();
+    });
+  }
+
+  for (const reason of ['NO_START', 'FEAR', 'LAZINESS', 'EXTERNAL', 'NOT_TODAY'] as const) {
+    it('persists conditional details for ' + reason, async () => {
+      component.title = 'Prueba';
+      component.blockReason = reason;
+      component.onReasonChange();
+      if (reason !== 'NOT_TODAY') {
+        await component.submit();
+        expect(store.getKnots().length).toBe(0);
+      }
+      const external = reason === 'EXTERNAL';
+      expect(component.showExternalWait).toBe(external);
+      expect(component.showNextStep).toBe(!external);
+      if (external) component.externalWait = 'Banco';
+      else component.nextStep = 'Llamar';
+      component.estMinutes = 4;
+      await component.submit();
+      expect(store.getKnots()[0]).toEqual(jasmine.objectContaining({
+        blockReason: reason, externalWait: external ? 'Banco' : null,
+        nextStep: external ? null : 'Llamar', estMinutes: reason === 'NOT_TODAY' ? null : 4,
+      }));
+    });
+  }
 });
