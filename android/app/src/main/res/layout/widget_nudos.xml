@@ -3,24 +3,24 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="8dp"
-    android:background="@drawable/widget_background">
+    android:padding="10dp"
+    android:background="@drawable/unlock_panel">
 
     <LinearLayout
         android:id="@+id/widget_header"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
-        android:paddingBottom="5dp">
+        android:paddingBottom="1dp">
         <TextView
             android:id="@+id/txt_date"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:maxLines="1"
-            android:textSize="12sp"
+            android:textSize="11sp"
             android:textStyle="bold"
-            android:textColor="@color/widget_text_secondary" />
+            android:textColor="#BFF1DA" />
         <ProgressBar
             android:id="@+id/progress_bar"
             style="@android:style/Widget.ProgressBar.Horizontal"
@@ -35,6 +35,16 @@
             android:textSize="13sp"
             android:textStyle="bold" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/txt_mantra"
+        style="@style/NudosWidgetTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="6dp"
+        android:text="@string/widget_mantra"
+        android:maxLines="3"
+        android:breakStrategy="balanced" />
 
     <LinearLayout
         android:layout_width="match_parent"
