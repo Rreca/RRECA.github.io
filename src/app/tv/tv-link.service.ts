@@ -5,8 +5,9 @@ import { GoalService } from '../services/goal.service';
 import { RulesService } from '../services/rules.service';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { generateUUID } from '../utils/utils';
+import { FOCUS_MINUTES } from '../services/focus-duration';
 
-export type Action = 'start' | 'short' | 'stop' | 'done';
+export type Action = 'duration' | 'start' | 'short' | 'stop' | 'done';
 export interface Board {
   items: { id: string; title: string; minutes: number; step: string; updated: number }[];
   done: number;
@@ -16,6 +17,7 @@ export interface Board {
   total: number;
 }
 interface Snapshot extends Board {
+  canSetDuration?: boolean;
   revision: string;
   ack: string;
   message: string;
@@ -38,7 +40,7 @@ interface LanPlugin {
   share(opts: {qr?: string; resume?:boolean; board: Board}): Promise<void>;
   stop(opts?: {forget:boolean}): Promise<void>;
   update(board: Board): Promise<void>;
-  send(cmd: {id: string; action: Action; knot: string; revision: string}): Promise<void>;
+  send(cmd: {id: string; action: Action; knot: string; revision: string; minutes?: number}): Promise<void>;
 }
 const lan = registerPlugin<LanPlugin>('TvLan');
 
@@ -125,16 +127,21 @@ export class TvLinkService {
     const items = knots.filter(k => ['DOING','UNLOCKABLE'].includes(k.status) ||
       (t.running && k.id === t.knotId && k.status !== 'DONE' && k.status !== 'ARCHIVED'))
       .sort((a,b) => Number(b.status === 'DOING') - Number(a.status === 'DOING'))
-      .map(k => ({id:k.id, title:k.title, minutes:k.estMinutes || 25, step:k.nextStep || '', updated:k.updatedAt}));
+      .map(k => ({id:k.id, title:k.title, minutes:5, step:k.nextStep || '', updated:k.updatedAt}));
     return {items, done:this.goal.countDoneToday(knots), goal:this.goal.getDailyGoal(),
       running:t.running ? t.knotId || '' : '', until:t.running ? t.endAt : 0, total:t.totalSeconds};
   }
 
-  apply(action: Action, id: string) {
+  apply(action: Action, id: string, minutes?: number) {
     const item = this.local().items.find(k => k.id === id);
     if (!item) throw Error('El nudo ya no está disponible.');
     const t = this.timer.snapshot;
-    if (action === 'stop') {
+    if (action === 'duration') {
+      if (!t.running || t.knotId !== id) throw Error('El reloj ya no está activo.');
+      if (!FOCUS_MINUTES.some(value => value === minutes)) throw Error('Duración inválida.');
+      this.timer.stop('CHANGE_DURATION');
+      this.timer.start(id, minutes);
+    } else if (action === 'stop') {
       if (t.running && t.knotId === id) this.timer.stop('TV');
     } else if (action === 'done') {
       if (t.running && t.knotId === id) this.timer.stop('TV_DONE');
@@ -339,11 +346,17 @@ export class TvLinkService {
     void lan.stop({forget});
   }
 
-  async send(action: Action, knot: string) {
+  async send(action: Action, knot: string, minutes?: number) {
     const b = this.remote;
     if (!b || this.pending || !b.items.some(item => item.id === knot)) return;
+    if (action === 'duration' && (b.running !== knot || !FOCUS_MINUTES.some(value => value === minutes))) return;
+    if (!b.canSetDuration && (action === 'duration' ||
+        (action === 'start' && b.items.find(item => item.id === knot)?.minutes !== 5))) {
+      this.status = 'Actualizá Nudos en el celular para usar el reloj de la TV.';
+      return;
+    }
     this.pending = generateUUID();
-    try { await lan.send({id:this.pending, action, knot, revision:b.revision}); }
+    try { await lan.send({id:this.pending, action, knot, revision:b.revision, minutes}); }
     catch { if (this.remote) this.onEvent({state:'closed',data:''}); }
   }
 }

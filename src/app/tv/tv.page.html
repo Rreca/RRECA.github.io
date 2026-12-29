@@ -8,7 +8,7 @@
         <p>{{ current?.step || (current ? 'Elegí cómo empezar.' : linked ? 'Agregá un nudo desde tu celular.' : 'Creá tu primer nudo o vinculá el celular.') }}</p>
         <div class="actions">
           <button class="accent" *ngIf="left" (click)="selected=board.running;go('focus')">▶ &nbsp; Ver reloj · {{ timer.formatTime(left) }}</button>
-          <button class="accent" *ngIf="current && !left" (click)="act('start')">▶ &nbsp; Empezar · {{current.minutes}} min</button>
+          <button class="accent" *ngIf="current && !left" (click)="act('start')">▶ &nbsp; Empezar · 5 min</button>
           <button *ngIf="current" (click)="go('confirm')">✓ Hecho</button>
           <button *ngIf="!linked && board.items.length < 3" (click)="go('new')">＋ Crear nudo</button>
           <button (click)="go('unlock')">Desbloqueo mental</button>
@@ -58,6 +58,12 @@
       <p>{{current?.title}}</p>
       <div class="clock" [ngClass]="timer.timerClass(left,board.total)">{{timer.formatTime(left)}}</div>
       <progress [value]="left" [max]="board.total"></progress>
+      <div class="durations" role="group" aria-label="Cambiar duración del reloj">
+        <button *ngFor="let min of minuteOptions" (click)="setMinutes(min)"
+                [attr.aria-pressed]="board.total === min * 60"
+                [attr.aria-label]="min + (min === 1 ? ' minuto' : ' minutos')">{{min}}</button>
+        <span>min</span>
+      </div>
       <button (click)="back()">Volver</button><button (click)="act('stop')">Detener reloj</button>
       <button *ngIf="current" (click)="go('confirm')">✓ Hecho</button>
     </div>

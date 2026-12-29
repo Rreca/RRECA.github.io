@@ -21,3 +21,10 @@ La prueba de Node usa un puente simulado y las bibliotecas reales de QR. La prue
 5. Salí de la TV con Atrás y volvé a abrirla. Comprobá que se reconecte sin QR y muestre el estado actualizado del celular. Repetí con la pantalla del celular apagada y después de interrumpir el WiFi.
 6. Pausá desde la notificación y verificá que la TV espere. En el celular, tocá Reanudar. En la TV, elegí Volver al modo local y comprobá que los datos locales sigan intactos. Al abrir de nuevo debe seguir en modo local hasta elegir Reconectar celular.
 7. Elegí Olvidar en ambos equipos y comprobá que vuelvan a pedir un QR. La versión 13.4 requiere un primer escaneo nuevo después de actualizar ambos equipos.
+
+## Duración del reloj
+
+- En modo local, abrí un nudo antiguo de 25 minutos y uno nuevo. Ambos deben iniciar en 05:00.
+- Con las flechas, mové el borde de foco a 15. El reloj no cambia hasta pulsar OK. Al confirmar, verificá 15:00 y la misma tarea. Pulsar OK otra vez en 15 no reinicia el reloj.
+- Detené el reloj y volvé a empezar. Debe arrancar en 05:00. En Desbloqueo mental, «Probar 2 min» sigue iniciando en 02:00.
+- Repetí la prueba con ambos equipos actualizados y vinculados. Comprobá que el celular, el widget y la TV muestren el mismo tiempo. Verificá que al cumplirse el plazo original no suene una segunda alarma.

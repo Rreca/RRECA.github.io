@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { StoreService } from '../services/store.service';
 import { TimerService } from '../services/timer.service';
 import { generateUUID } from '../utils/utils';
+import { FOCUS_MINUTES } from '../services/focus-duration';
 import { Action, Board, TvLinkService } from './tv-link.service';
 
 type Page = 'home' | 'link' | 'new' | 'unlock' | 'idea' | 'focus' | 'confirm' | 'check';
@@ -13,6 +14,7 @@ type Page = 'home' | 'link' | 'new' | 'unlock' | 'idea' | 'focus' | 'confirm' | 
   templateUrl:'./tv.page.html', styleUrls:['./tv.page.scss']
 })
 export class TvPage implements OnInit, OnDestroy {
+  readonly minuteOptions = FOCUS_MINUTES;
   page: Page = 'home';
   board: Board = this.link.local();
   selected = '';
@@ -89,7 +91,10 @@ export class TvPage implements OnInit, OnDestroy {
   }
 
   private focusFirst() {
-    setTimeout(() => document.querySelector<HTMLElement>('main.tv input, main.tv button:not(:disabled)')?.focus());
+    setTimeout(() => {
+      const selected = document.querySelector<HTMLElement>('main.tv .durations [aria-pressed="true"]');
+      (selected || document.querySelector<HTMLElement>('main.tv input, main.tv button:not(:disabled)'))?.focus();
+    });
   }
 
   create() {
@@ -99,12 +104,27 @@ export class TvPage implements OnInit, OnDestroy {
     const now = Date.now();
     this.selected = generateUUID();
     this.store.createKnot({id:this.selected, title, status:'UNLOCKABLE', context:'ANY',
-      blockReason:'NONE', weight:2, impact:3, estMinutes:25, createdAt:now, updatedAt:now, lastTouchedAt:now});
+      blockReason:'NONE', weight:2, impact:3, estMinutes:5, createdAt:now, updatedAt:now, lastTouchedAt:now});
     this.update();
     this.go('home');
   }
 
-  act(action: Action) {
+  setMinutes(minutes: number) {
+    if (this.wasLinked !== this.linked || !this.left || this.link.pending) return;
+    const id = this.board.running;
+    if (!id || this.board.total === minutes * 60) return;
+    this.error = '';
+    if (this.linked) {
+      void this.link.send('duration', id, minutes);
+    } else {
+      try {
+        this.link.apply('duration', id, minutes);
+        this.update();
+      } catch (e) { this.error = (e as Error).message; }
+    }
+  }
+
+  act(action: Exclude<Action, 'duration'>) {
     if (this.wasLinked !== this.linked) { this.update(); return; }
     const id = action === 'stop' ? this.board.running : this.current?.id;
     if (!id || this.link.pending) return;
