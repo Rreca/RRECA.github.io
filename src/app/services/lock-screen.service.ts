@@ -96,6 +96,8 @@ export class LockScreenService {
         if (a.type === 'DONE' && knot.status !== 'DONE') {
           this.timer.stop('DONE_FROM_NOTIFICATION');
           this.rules.transitionToDone(a.knotId, true);
+        } else if (a.type === 'WIDGET_START' && knot.status === 'UNLOCKABLE') {
+          this.rules.startWidgetFocus(a.knotId);
         } else if (a.type === 'START' && knot.status === 'UNLOCKABLE') {
           this.rules.transitionToDoing(a.knotId);
         }

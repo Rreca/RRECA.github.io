@@ -116,8 +116,13 @@ public class TimerPlugin extends Plugin {
     }
 
     public void fireTimerCancelled(int remainingSeconds) {
+        fireTimerCancelled(remainingSeconds, false);
+    }
+
+    public void fireTimerCancelled(int remainingSeconds, boolean selectionChanged) {
         JSObject data = new JSObject();
         data.put("remainingSeconds", remainingSeconds);
+        data.put("selectionChanged", selectionChanged);
         notifyListeners("timerCancelled", data);
     }
 }

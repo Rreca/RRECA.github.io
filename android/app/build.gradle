@@ -8,8 +8,8 @@ android {
     productFlavors {
         mobile {
             dimension "device"
-            versionCode 20
-            versionName "13.5"
+            versionCode 21
+            versionName "13.6"
         }
         tv {
             dimension "device"

@@ -31,6 +31,7 @@ public class LockScreenActionReceiver extends BroadcastReceiver {
             context.stopService(new Intent(context, TimerForegroundService.class));
             LockScreenNotifier.enqueue(context, "DONE", knotId);
             LockScreenNotifier.applyDoneLocally(context);
+            NudosWidget.refresh(context);
             TvShareService.completedLocally(knotId);
             UnlockWidget.refresh(context);
         } else if (LockScreenNotifier.ACTION_START.equals(action)) {
