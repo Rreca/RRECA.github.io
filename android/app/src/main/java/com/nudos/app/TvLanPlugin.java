@@ -18,17 +18,19 @@ import javax.net.ssl.*;
 
 @CapacitorPlugin(name = "TvLan")
 public class TvLanPlugin extends Plugin {
-    private static final String ALIAS = "nudos-tv-server";
+    // Keystore authorizations are fixed at generation. Never reuse the v13 key for TLS.
+    private static final String ALIAS = "nudos-tv-server-v2";
     private static final boolean TV = "tv".equals(BuildConfig.FLAVOR);
     private static TvLanPlugin plugin;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private LanChannel server;
+    private volatile LanChannel server;
+    private TvDiscovery discovery;
     private boolean paired;
 
     @Override public void load() { plugin = this; }
 
-    static void phoneState(String state) {
-        if (plugin != null) plugin.signal(state, "");
+    static void phoneState(String state, String message) {
+        if (plugin != null) plugin.signal(state, message);
     }
 
     private void signal(String state, String data) {
@@ -53,7 +55,7 @@ public class TvLanPlugin extends Plugin {
         throw new java.io.IOException("Sin red local");
     }
 
-    private void serve(LanChannel channel) throws Exception {
+    private void serve(LanChannel channel, String saved) throws Exception {
         InetAddress ip = localAddress();
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
         store.load(null);
@@ -61,45 +63,50 @@ public class TvLanPlugin extends Plugin {
             KeyPairGenerator generator = KeyPairGenerator.getInstance("EC", "AndroidKeyStore");
             generator.initialize(new KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN | KeyProperties.PURPOSE_VERIFY)
                     .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
-                    .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA384, KeyProperties.DIGEST_SHA512)
+                    // Android TLS can pass a precomputed digest to the EC key for signing.
+                    .setDigests(KeyProperties.DIGEST_NONE, KeyProperties.DIGEST_SHA256,
+                            KeyProperties.DIGEST_SHA384, KeyProperties.DIGEST_SHA512)
                     .build());
             generator.generateKeyPair();
         }
         X509Certificate certificate = (X509Certificate) store.getCertificate(ALIAS);
         PrivateKey key = (PrivateKey) store.getKey(ALIAS, null);
-        // Expose only the identity shown in this QR to the server socket.
-        X509KeyManager identity = new X509KeyManager() {
-            public String chooseServerAlias(String type, Principal[] issuers, Socket socket) {
-                return "EC".equals(type) ? ALIAS : null;
-            }
-            public String[] getServerAliases(String type, Principal[] issuers) {
-                return "EC".equals(type) ? new String[]{ALIAS} : null;
-            }
-            public String[] getClientAliases(String type, Principal[] issuers) { return null; }
-            public String chooseClientAlias(String[] types, Principal[] issuers, Socket socket) { return null; }
-            public PrivateKey getPrivateKey(String alias) { return ALIAS.equals(alias) ? key : null; }
-            public X509Certificate[] getCertificateChain(String alias) {
-                return ALIAS.equals(alias) ? new X509Certificate[]{certificate} : null;
-            }
-        };
-        channel.listen(ip, new KeyManager[]{identity}, certificate);
+        channel.listen(ip, key, certificate, saved);
     }
 
     @PluginMethod public void listen(PluginCall call) {
         if (!TV) { call.reject("Solo TV"); return; }
         main.post(() -> {
             stopServer();
+            String saved = TvPairing.read(getContext());
+            TvPairing.pause(getContext(), false);
             class Listener implements LanChannel.Events {
                 final LanChannel channel = new LanChannel(this);
                 private void emit(String state, String data) {
                     main.post(() -> {
                         if (channel != server) return;
+                        if ("paired".equals(state) || "closed".equals(state)) stopDiscovery();
                         if ("paired".equals(state)) paired = true;
                         if ("closed".equals(state)) { server = null; paired = false; }
                         signal(state, data);
                     });
                 }
                 public void ready(String qr) { emit("qr", qr); }
+                public void waiting(String pin, int port) {
+                    main.post(() -> {
+                        if (server != channel || paired) return;
+                        discovery = new TvDiscovery(getContext());
+                        discovery.announce(pin, port);
+                        signal("waiting", "");
+                    });
+                }
+                public void remember(String value) throws java.io.IOException {
+                    synchronized (TvPairing.class) {
+                        if (server != channel) throw new java.io.IOException("Session closed");
+                        TvPairing.save(getContext(), value);
+                    }
+                }
+                public void phase(String step) { emit("handshake", step); }
                 public void connected() { emit("paired", ""); }
                 public void received(String value) { emit("board", value); }
                 public void closed() { emit("closed", ""); }
@@ -107,7 +114,7 @@ public class TvLanPlugin extends Plugin {
             LanChannel channel = new Listener().channel;
             server = channel;
             new Thread(() -> {
-                try { serve(channel); }
+                try { serve(channel, saved); }
                 catch (Exception e) { android.util.Log.w("NudosTV", "No se pudo abrir el enlace", e); }
                 finally { channel.close(); }
             }, "NudosTV-listen").start();
@@ -126,11 +133,18 @@ public class TvLanPlugin extends Plugin {
     @PluginMethod public void share(PluginCall call) {
         if (TV) { call.reject("Solo celular"); return; }
         try {
+            boolean resume = Boolean.TRUE.equals(call.getBoolean("resume", false));
+            String saved = TvPairing.read(getContext());
+            if (resume != (saved != null)) { call.reject("Revisá el vínculo guardado."); return; }
+            TvPairing.pause(getContext(), false);
             Intent intent = new Intent(getContext(), TvShareService.class)
-                    .putExtra("qr", call.getString("qr")).putExtra("board", call.getObject("board").toString());
+                    .putExtra("resume", resume).putExtra("qr", call.getString("qr"))
+                    .putExtra("board", call.getObject("board").toString());
             ContextCompat.startForegroundService(getContext(), intent);
             call.resolve();
-        } catch (Exception e) { call.reject("No se pudo iniciar el vínculo"); }
+        } catch (Exception e) {
+            call.reject("Android no inició el servicio de TV (" + e.getClass().getSimpleName() + ").");
+        }
     }
 
     @PluginMethod public void update(PluginCall call) {
@@ -143,12 +157,57 @@ public class TvLanPlugin extends Plugin {
     @PluginMethod public void state(PluginCall call) {
         main.post(() -> {
             JSObject result = new JSObject();
-            result.put("sharing", TvShareService.active());
+            result.put("tv", TV);
+            result.put("remembered", TvPairing.read(getContext()) != null);
+            result.put("paused", TvPairing.paused(getContext()));
+            result.put("sharing", TvShareService.paired());
+            result.put("phase", TvShareService.currentPhase());
+            result.put("error", TvShareService.lastError());
             call.resolve(result);
         });
     }
 
+    @PluginMethod public void history(PluginCall call) {
+        Context ctx = getContext();
+        JSObject result = new JSObject();
+        result.put("linkLoss", ctx.getSharedPreferences("tv_preferences", 0).getLong("lastLinkLoss", 0));
+        result.put("version", BuildConfig.VERSION_NAME);
+        result.put("supported", android.os.Build.VERSION.SDK_INT >= 30);
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            try {
+                result.put("exits", ExitHistory.read(ctx));
+            } catch (RuntimeException e) {
+                result.put("unavailable", true);
+            }
+        }
+        call.resolve(result);
+    }
+
+    @androidx.annotation.RequiresApi(30)
+    private static class ExitHistory {
+        static JSArray read(Context ctx) {
+            android.app.ActivityManager manager = ctx.getSystemService(android.app.ActivityManager.class);
+            JSArray exits = new JSArray();
+            String app = ctx.getPackageName();
+            for (android.app.ApplicationExitInfo info : manager.getHistoricalProcessExitReasons(app, 0, 20)) {
+                if (!app.equals(info.getProcessName())) continue;
+                JSObject row = new JSObject();
+                row.put("time", info.getTimestamp());
+                row.put("reason", info.getReason());
+                exits.put(row);
+                if (exits.length() == 5) break;
+            }
+            return exits;
+        }
+    }
+
+    private void stopDiscovery() {
+        if (discovery != null) discovery.stop();
+        discovery = null;
+    }
+
     private void stopServer() {
+        stopDiscovery();
         LanChannel old = server;
         server = null;
         paired = false;
@@ -158,7 +217,12 @@ public class TvLanPlugin extends Plugin {
     @PluginMethod public void stop(PluginCall call) {
         main.post(() -> {
             stopServer();
-            if (!TV) getContext().stopService(new Intent(getContext(), TvShareService.class));
+            if (!TV) {
+                TvShareService.cancelReconnect();
+                getContext().stopService(new Intent(getContext(), TvShareService.class));
+            }
+            if (Boolean.TRUE.equals(call.getBoolean("forget", false))) TvPairing.forget(getContext());
+            else TvPairing.pause(getContext(), true);
             call.resolve();
         });
     }

@@ -68,7 +68,7 @@ export class FocusTimerModalComponent implements OnInit, OnDestroy {
     this.knotSub = this.store.knots$.subscribe(() => {
       if (this.celebrating) return;
       if (this.store.getKnotById(this.knotId)?.status === 'DONE') {
-        this.timer.stop('DONE_EXTERNAL');
+        if (this.timer.snapshot.knotId === this.knotId) this.timer.stop('DONE_EXTERNAL');
         this.modal.dismiss(null, 'done').catch(() => {});
       }
     });

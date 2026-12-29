@@ -18,4 +18,6 @@ La prueba de Node usa un puente simulado y las bibliotecas reales de QR. La prue
 2. Creá un nudo local en la TV y otro diferente en el celular. En la TV elegí **Vincular celular**. Desde **Análisis → Datos** del teléfono, escaneá el QR antes de tres minutos.
 3. Comprobá que aparezca el nudo del teléfono. Cambiá su título y la meta diaria desde el celular. Verificá que la TV se actualice sin exportar.
 4. Bloqueá el teléfono. Probá un reloj de dos minutos desde la TV, detenelo y marcá el nudo como hecho. Al abrir Nudos, comprobá que la acción se aplique una sola vez.
-5. Desconectá desde la notificación. Comprobá que vuelva la lista local de la TV y que no se mezclen los datos. Repetí la prueba cortando el WiFi y volviendo a escanear un QR nuevo.
+5. Salí de la TV con Atrás y volvé a abrirla. Comprobá que se reconecte sin QR y muestre el estado actualizado del celular. Repetí con la pantalla del celular apagada y después de interrumpir el WiFi.
+6. Pausá desde la notificación y verificá que la TV espere. En el celular, tocá Reanudar. En la TV, elegí Volver al modo local y comprobá que los datos locales sigan intactos. Al abrir de nuevo debe seguir en modo local hasta elegir Reconectar celular.
+7. Elegí Olvidar en ambos equipos y comprobá que vuelvan a pedir un QR. La versión 13.4 requiere un primer escaneo nuevo después de actualizar ambos equipos.

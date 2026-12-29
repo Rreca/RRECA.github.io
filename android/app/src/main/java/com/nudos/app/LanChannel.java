@@ -16,12 +16,15 @@ final class LanChannel implements Closeable {
         void connected();
         void received(String value);
         void closed();
+        default void phase(String step) {}
+        default void remember(String link) throws IOException {}
+        default void waiting(String pin, int port) {}
     }
 
     private final Events events;
     private final ScheduledExecutorService writer = Executors.newSingleThreadScheduledExecutor();
     private volatile SSLServerSocket listener;
-    private volatile SSLSocket peer;
+    private volatile Socket peer;
     private volatile boolean closed;
     private static final int MAX_FRAME = 256 * 1024;
 
@@ -44,53 +47,108 @@ final class LanChannel implements Closeable {
         return result;
     }
 
-    void listen(InetAddress ip, KeyManager[] keys, X509Certificate certificate) throws Exception {
+    static SSLContext serverContext(PrivateKey key, X509Certificate certificate) throws Exception {
+        // The TV may use either a socket or an SSLEngine for alias selection.
+        X509ExtendedKeyManager identity = new X509ExtendedKeyManager() {
+            private static final String ID = "tv";
+            public String chooseServerAlias(String type, Principal[] issuers, Socket socket) {
+                return "EC".equals(type) ? ID : null;
+            }
+            public String chooseEngineServerAlias(String type, Principal[] issuers, SSLEngine engine) {
+                return chooseServerAlias(type, issuers, null);
+            }
+            public String[] getServerAliases(String type, Principal[] issuers) {
+                return "EC".equals(type) ? new String[]{ID} : null;
+            }
+            public String[] getClientAliases(String type, Principal[] issuers) { return null; }
+            public String chooseClientAlias(String[] types, Principal[] issuers, Socket socket) { return null; }
+            public PrivateKey getPrivateKey(String alias) { return ID.equals(alias) ? key : null; }
+            public X509Certificate[] getCertificateChain(String alias) {
+                return ID.equals(alias) ? new X509Certificate[]{certificate} : null;
+            }
+        };
         SSLContext context = SSLContext.getInstance("TLS");
-        context.init(keys, null, null);
+        context.init(new KeyManager[]{identity}, null, null);
+        return context;
+    }
+
+    private static String newSecret() {
         byte[] bytes = new byte[24];
         new SecureRandom().nextBytes(bytes);
-        String secret = hex(bytes);
-        try (SSLServerSocket server = (SSLServerSocket) context.getServerSocketFactory().createServerSocket(0, 3, ip)) {
+        return hex(bytes);
+    }
+
+    void listen(InetAddress ip, PrivateKey key, X509Certificate certificate, String saved) throws Exception {
+        SSLContext context = serverContext(key, certificate);
+        String pin = fingerprint(certificate);
+        boolean resume = saved != null;
+        String[] fields = resume ? saved.split("\\|") : null;
+        if (resume && !pin.equals(fields[3])) throw new IOException("TV identity changed");
+        String secret = resume ? fields[4] : newSecret();
+        try (SSLServerSocket server = (SSLServerSocket) context.getServerSocketFactory().createServerSocket()) {
             listener = server;
             if (closed) return;
-            server.setSoTimeout(1000);
+            server.setReuseAddress(true);
+            int port = resume ? Integer.parseInt(fields[2]) : 0;
+            try { server.bind(new InetSocketAddress(ip, port), 3); }
+            catch (BindException e) { server.bind(new InetSocketAddress(ip, 0), 3); }
+            server.setSoTimeout(resume ? 0 : 1000);
             long expires = System.nanoTime() + TimeUnit.MINUTES.toNanos(3);
-            events.ready("NUDOS1|" + ip.getHostAddress() + "|" + server.getLocalPort() + "|" +
-                    fingerprint(certificate) + "|" + secret);
-            while (!closed && System.nanoTime() < expires) {
+            String endpoint = "NUDOS2|" + ip.getHostAddress() + "|" + server.getLocalPort() + "|" + pin + "|";
+            if (resume) events.waiting(pin, server.getLocalPort());
+            else events.ready(endpoint + secret);
+            while (!closed && (resume || System.nanoTime() < expires)) {
                 try (SSLSocket socket = (SSLSocket) server.accept()) {
-                    if (accept(socket, secret, server)) return;
+                    if (accept(socket, secret, server, endpoint, resume)) return;
                 } catch (IOException e) {
                     if (server.isClosed()) return;
+                    if (e instanceof SSLException) {
+                        Throwable cause = e;
+                        while (cause.getCause() != null && cause != cause.getCause()) cause = cause.getCause();
+                        events.phase(cause.getClass().getSimpleName());
+                    }
                 }
             }
         }
     }
 
-    boolean accept(SSLSocket socket, String secret, Closeable listener) throws IOException {
+    boolean accept(SSLSocket socket, String secret, Closeable listener, String endpoint, boolean resume) throws IOException {
         peer = socket;
-        socket.setSoTimeout(5000);
+        socket.setSoTimeout(8000);
+        socket.setUseClientMode(false);
         socket.startHandshake();
         DataInputStream in = new DataInputStream(socket.getInputStream());
         if (!MessageDigest.isEqual(read(in).getBytes(StandardCharsets.UTF_8),
                 secret.getBytes(StandardCharsets.UTF_8))) return false;
         listener.close();
+        if (closed) return false;
+        // Never persist the one-use code visible on the TV.
+        String credential = resume ? secret : newSecret();
+        events.remember(endpoint + credential);
+        write(socket, resume ? "ready" : "paired|" + credential);
         session(socket, in);
         return true;
     }
 
-    void connect(String qr) throws Exception {
+    void connect(String qr, javax.net.SocketFactory network, boolean resume) throws Exception {
         String[] parts = qr.split("\\|", -1);
-        if (parts.length != 5 || !"NUDOS1".equals(parts[0]) || !parts[3].matches("[a-f0-9]{64}")
+        if (parts.length != 5 || !"NUDOS2".equals(parts[0]) || !parts[3].matches("[a-f0-9]{64}")
                 || !parts[4].matches("[a-f0-9]{48}")) throw new IOException();
         InetAddress ip = address(parts[1]);
         int port = Integer.parseInt(parts[2]);
-        SSLContext context = clientContext(parts[3]);
-        try (SSLSocket socket = (SSLSocket) context.getSocketFactory().createSocket()) {
-            peer = socket;
+        events.phase("network");
+        try (Socket tcp = network.createSocket()) {
+            peer = tcp;
             if (closed) return;
-            socket.connect(new InetSocketAddress(ip, port), 8000);
-            authenticate(socket, parts[4]);
+            tcp.connect(new InetSocketAddress(ip, port), 6500);
+            events.phase("tls");
+            tcp.setSoTimeout(6000);
+            SSLContext context = clientContext(parts[3]);
+            try (SSLSocket socket = (SSLSocket) context.getSocketFactory()
+                    .createSocket(tcp, ip.getHostAddress(), port, true)) {
+                socket.setUseClientMode(true);
+                authenticate(socket, parts[4], qr.substring(0, qr.lastIndexOf('|') + 1), resume);
+            }
         }
     }
 
@@ -113,13 +171,17 @@ final class LanChannel implements Closeable {
         return context;
     }
 
-    void authenticate(SSLSocket socket, String secret) throws IOException {
+    void authenticate(SSLSocket socket, String secret, String endpoint, boolean resume) throws IOException {
         peer = socket;
-        socket.setSoTimeout(8000);
+        socket.setSoTimeout(6000);
         socket.startHandshake();
+        events.phase("pair");
         write(socket, secret);
         DataInputStream in = new DataInputStream(socket.getInputStream());
-        if (!"ready".equals(read(in))) throw new IOException();
+        String response = read(in);
+        if (resume ? !"ready".equals(response) : !response.matches("paired\\|[a-f0-9]{48}")) throw new IOException();
+        if (closed) return;
+        events.remember(endpoint + (resume ? secret : response.substring(7)));
         session(socket, in);
     }
 
@@ -127,7 +189,6 @@ final class LanChannel implements Closeable {
         if (closed) return;
         socket.setSoTimeout(45000);
         socket.setTcpNoDelay(true);
-        if (!socket.getUseClientMode()) write(socket, "ready");
         writer.scheduleWithFixedDelay(() -> send(""), 12, 12, TimeUnit.SECONDS);
         events.connected();
         while (!closed) {
@@ -144,7 +205,7 @@ final class LanChannel implements Closeable {
         return new String(data, StandardCharsets.UTF_8);
     }
 
-    private static void write(SSLSocket socket, String value) throws IOException {
+    private static void write(Socket socket, String value) throws IOException {
         byte[] data = value.getBytes(StandardCharsets.UTF_8);
         if (data.length > MAX_FRAME) throw new IOException();
         DataOutputStream out = new DataOutputStream(socket.getOutputStream());

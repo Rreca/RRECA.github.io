@@ -144,29 +144,53 @@ public final class LockScreenNotifier {
 
     // ─── Cola de acciones pendientes (la web las aplica al abrirse) ───────────
 
-    static synchronized void enqueue(Context ctx, String type, String knotId) {
-        enqueue(ctx, type, knotId, null);
+    static synchronized boolean enqueue(Context ctx, String type, String knotId) {
+        return enqueue(ctx, type, knotId, null);
     }
 
-    static synchronized void enqueue(Context ctx, String type, String knotId, String title) {
+    static synchronized boolean enqueue(Context ctx, String type, String knotId, String title) {
         SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         try {
             JSONArray arr = new JSONArray(p.getString(KEY_PENDING, "[]"));
             JSONObject o = new JSONObject();
             o.put("type", type);
+            if ("TV_DONE".equals(type)) o.put("receipt", java.util.UUID.randomUUID().toString());
             o.put("title", title);
             o.put("knotId", knotId);
             o.put("at", System.currentTimeMillis());
             arr.put(o);
             p.edit().putString(KEY_PENDING, arr.toString()).apply();
-        } catch (Exception ignored) {}
+            return true;
+        } catch (Exception ignored) { return false; }
     }
 
-    static synchronized String consumePending(Context ctx) {
+    static synchronized String consumePending(Context ctx) throws org.json.JSONException {
         SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        String json = p.getString(KEY_PENDING, "[]");
-        p.edit().remove(KEY_PENDING).apply();
-        return json;
+        JSONArray actions = new JSONArray(p.getString(KEY_PENDING, "[]"));
+        JSONArray waiting = new JSONArray();
+        for (int i = 0; i < actions.length(); i++) {
+            JSONObject action = actions.getJSONObject(i);
+            if (!"TV_DONE".equals(action.optString("type"))) continue;
+            if (!action.has("receipt")) action.put("receipt", java.util.UUID.randomUUID().toString());
+            waiting.put(action);
+        }
+        if (actions.length() > 0) p.edit().putString(KEY_PENDING, waiting.toString()).apply();
+        return actions.toString();
+    }
+
+    static synchronized String acknowledgeTv(Context ctx, String receipt) throws org.json.JSONException {
+        if (receipt == null || receipt.isEmpty()) return null;
+        SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        JSONArray actions = new JSONArray(p.getString(KEY_PENDING, "[]"));
+        for (int i = 0; i < actions.length(); i++) {
+            JSONObject action = actions.getJSONObject(i);
+            if ("TV_DONE".equals(action.optString("type")) && receipt.equals(action.optString("receipt"))) {
+                actions.remove(i);
+                p.edit().putString(KEY_PENDING, actions.toString()).apply();
+                return action.getString("knotId");
+            }
+        }
+        return null;
     }
 
     // ─── Estado optimista del JSON del widget (hasta que la web lo refresque) ──

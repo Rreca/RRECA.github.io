@@ -159,12 +159,16 @@
         <ion-button size="small" fill="solid" color="primary" (click)="cloudSave()">⬆️ Guardar</ion-button>
       </div>
         <h3>Nudos TV · WiFi local</h3>
-        <p>En tu TV elegí «Vincular celular». Escaneá solo el QR de tu televisor. Podrá ver tus pendientes y progreso, manejar el reloj y completar nudos.</p>
+        <p *ngIf="!tv.remembered">Escaneá solo el QR de tu televisor. Se reconectará automáticamente y podrá ver pendientes, manejar el reloj y completar nudos.</p>
+        <p *ngIf="tv.remembered">TV guardada. Pausá para dejar de compartir sin perder el vínculo.</p>
         <video #preview autoplay playsinline muted [hidden]="!tv.scanning" style="width:100%;max-height:35vh;background:#101d28"></video>
-        <ion-button size="small" (click)="tv.hosting ? tv.disconnect() : tv.scanning ? tv.cancelScan() : tv.scan(preview)">
-          {{ tv.hosting ? 'Dejar de compartir' : tv.scanning ? 'Cancelar escaneo' : 'Escanear QR de la TV' }}
+        <ion-button size="small" (click)="tv.hosting ? tv.disconnect() : tv.remembered ? tv.resumePhone() : tv.scanning ? tv.cancelScan() : tv.scan(preview)">
+          {{ tv.connecting ? 'Cancelar conexión' : tv.hosting ? 'Pausar' : tv.remembered ? 'Reanudar' : tv.scanning ? 'Cancelar escaneo' : 'Escanear QR de la TV' }}
         </ion-button>
+        <ion-button *ngIf="tv.remembered" size="small" fill="clear" (click)="tv.disconnect(true)">Olvidar TV</ion-button>
         <p aria-live="polite">{{ tv.status }}</p>
+        <ion-button *ngIf="tv.canCheckExits" size="small" fill="outline" (click)="tv.checkExits()">Ver cierres recientes</ion-button>
+        <p *ngIf="tv.diagnostics" style="white-space:pre-line;user-select:text" aria-live="polite">{{ tv.diagnostics }}</p>
     </div>
 
     <!-- ════ Zona peligrosa ════ -->

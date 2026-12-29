@@ -54,6 +54,19 @@ public class LockScreenPlugin extends Plugin {
         call.resolve(ret);
     }
 
+    @PluginMethod
+    public void acknowledgeTv(PluginCall call) {
+        try {
+            String id = LockScreenNotifier.acknowledgeTv(getContext(), call.getString("receipt"));
+            if (id != null) {
+                boolean done = Boolean.TRUE.equals(call.getBoolean("done", false));
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
+                        TvShareService.confirmDone(id, done));
+            }
+            call.resolve();
+        } catch (Exception e) { call.reject("No se pudo confirmar la acción de TV"); }
+    }
+
     void notifyPending() {
         notifyListeners("lockScreenAction", new JSObject());
     }

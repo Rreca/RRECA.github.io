@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, NgZone } from '@angular/core';
 import { StoreService } from '../services/store.service';
 import { TimerService } from '../services/timer.service';
 import { GoalService } from '../services/goal.service';
@@ -23,12 +23,20 @@ interface Snapshot extends Board {
   remaining: number;
 }
 interface EventData { state: string; data: string; }
+interface ExitHistory {
+  version: string;
+  linkLoss: number;
+  supported: boolean;
+  unavailable?: boolean;
+  exits?: {time:number; reason:number}[];
+}
 interface LanPlugin {
+  history(): Promise<ExitHistory>;
   addListener(name: 'link', handler: (value: EventData) => void): Promise<unknown>;
-  state(): Promise<{sharing: boolean}>;
+  state(): Promise<{sharing: boolean; phase?: string; error?: string; remembered?:boolean; paused?:boolean; tv?:boolean}>;
   listen(): Promise<void>;
-  share(opts: {qr: string; board: Board}): Promise<void>;
-  stop(): Promise<void>;
+  share(opts: {qr?: string; resume?:boolean; board: Board}): Promise<void>;
+  stop(opts?: {forget:boolean}): Promise<void>;
   update(board: Board): Promise<void>;
   send(cmd: {id: string; action: Action; knot: string; revision: string}): Promise<void>;
 }
@@ -36,7 +44,42 @@ const lan = registerPlugin<LanPlugin>('TvLan');
 
 @Injectable({providedIn: 'root'})
 export class TvLinkService {
+  readonly canCheckExits = Capacitor.getPlatform() === 'android';
+  diagnostics = '';
+
+  async checkExits() {
+    const reasons: Record<number,string> = {
+      0:'Motivo desconocido', 1:'Salida solicitada por la app', 2:'Proceso detenido por una señal',
+      3:'Memoria insuficiente', 4:'Fallo de la app', 5:'Fallo de código nativo',
+      6:'La app dejó de responder', 7:'No se pudo iniciar', 8:'Cambio de permisos',
+      9:'Uso excesivo de recursos', 10:'Cierre solicitado por el usuario o el sistema',
+      11:'Usuario del dispositivo detenido', 12:'Se detuvo una dependencia',
+      13:'Otro motivo', 14:'Proceso suspendido por Android', 15:'Cambio de estado de la app',
+      16:'Actualización de la app'
+    };
+    const date = (time:number) => new Date(time).toLocaleString('es-AR');
+    try {
+      const h = await lan.history();
+      const lines = ['Versión instalada ' + h.version];
+      if (h.linkLoss) lines.push('Última desconexión de TV registrada · ' + date(h.linkLoss));
+      if (!h.supported) lines.push('El historial de cierres requiere Android 11 o posterior.');
+      else if (h.unavailable) lines.push('Android no pudo consultar los cierres.');
+      else if (!h.exits?.length) lines.push('Android no devolvió cierres recientes.');
+      else {
+        lines.push('Cierres recientes de Nudos, incluidas versiones anteriores');
+        for (const exit of h.exits) {
+          lines.push(date(exit.time) + ' · ' + (reasons[exit.reason] || 'Otro motivo') + ' (' + exit.reason + ')');
+        }
+      }
+      this.diagnostics = lines.join('\n');
+    } catch { this.diagnostics = 'No se pudo consultar el historial de Android.'; }
+  }
   hosting = false;
+  remembered = false;
+  private retry?: ReturnType<typeof setTimeout>;
+  connecting = false;
+  private watchdog?: ReturnType<typeof setTimeout>;
+  private check?: ReturnType<typeof setInterval>;
   scanning = false;
   listening = false;
   qr = '';
@@ -49,22 +92,38 @@ export class TvLinkService {
   private readonly ready: Promise<unknown>;
 
   constructor(private store: StoreService, private timer: TimerService, private goal: GoalService,
-              private rules: RulesService) {
+              private rules: RulesService, private zone: NgZone) {
     this.ready = Capacitor.isNativePlatform()
-      ? lan.addListener('link', event => this.onEvent(event)) : Promise.resolve();
+      ? lan.addListener('link', event => this.zone.run(() => this.onEvent(event))) : Promise.resolve();
     if (Capacitor.isNativePlatform()) {
-      void this.ready.then(() => lan.state()).then(({sharing}) => {
+      void this.ready.then(() => lan.state()).then(({sharing,phase,remembered,paused,tv}) => {
+        this.remembered = !!remembered;
         if (sharing) this.onEvent({state:'sharing', data:''});
+        else if (phase === 'waiting') this.onEvent({state:'waiting',data:''});
+        else if (phase && !this.hosting && !this.scanning) this.monitor(phase);
+        else if (remembered && !paused && !this.listening && !this.scanning) {
+          if (tv) void this.listen();
+          else void this.resumePhone();
+        }
       });
       this.store.knots$.subscribe(() => this.publish());
       this.timer.state$.subscribe(() => this.publish());
     }
   }
 
+  async resumePhone() {
+    if (!this.remembered || this.hosting) return;
+    this.hosting = true;
+    this.status = 'Buscando la TV guardada…';
+    try { await lan.share({resume:true,board:this.local()}); }
+    catch { this.reset(); this.status = 'Tocá Reanudar para volver a conectar la TV.'; }
+  }
+
   local(): Board {
     const t = this.timer.snapshot;
     const knots = this.store.getKnots();
-    const items = knots.filter(k => ['DOING','UNLOCKABLE'].includes(k.status) || (t.running && k.id === t.knotId))
+    const items = knots.filter(k => ['DOING','UNLOCKABLE'].includes(k.status) ||
+      (t.running && k.id === t.knotId && k.status !== 'DONE' && k.status !== 'ARCHIVED'))
       .sort((a,b) => Number(b.status === 'DOING') - Number(a.status === 'DOING'))
       .map(k => ({id:k.id, title:k.title, minutes:k.estMinutes || 25, step:k.nextStep || '', updated:k.updatedAt}));
     return {items, done:this.goal.countDoneToday(knots), goal:this.goal.getDailyGoal(),
@@ -95,18 +154,76 @@ export class TvLinkService {
     void lan.update(board);
   }
 
+  private monitor(phase: string) {
+    this.stopMonitoring();
+    this.connecting = this.hosting = true;
+    const version = this.generation;
+    let idleChecks = 0;
+    this.onEvent({state:'connecting',data:phase});
+    this.check = setInterval(() => {
+      void lan.state().then(state => {
+        if (!this.connecting || version !== this.generation) return;
+        if (state.sharing) this.onEvent({state:'sharing',data:''});
+        else if (state.phase) this.onEvent({state:'connecting',data:state.phase});
+        else if (state.error) this.onEvent({state:'closed',data:state.error});
+        else if (++idleChecks >= 4) {
+          this.disconnect();
+          this.status = 'El servicio de TV no arrancó en el celular. Cerrá Nudos, volvé a abrirlo y escaneá otro QR.';
+        }
+      }).catch(() => { /* The watchdog also handles an unresponsive bridge. */ });
+    }, 1000);
+    this.watchdog = setTimeout(() => {
+      if (!this.connecting || version !== this.generation) return;
+      this.disconnect();
+      this.status = 'Se agotó el tiempo de conexión. Generá un QR nuevo en la TV y reintentá.';
+    }, 22000);
+  }
+
+  private stopMonitoring() {
+    clearTimeout(this.watchdog);
+    clearInterval(this.check);
+    this.connecting = false;
+  }
+
   private onEvent(event: EventData) {
     if (event.state === 'closed') {
       const active = this.hosting || this.listening;
+      const retry = this.listening && this.remembered;
       this.reset();
-      if (active) this.status = 'Sin vínculo. Revisá la red local y generá un QR nuevo.';
+      if (retry) {
+        this.listening = true;
+        this.status = 'Esperando al celular guardado…';
+        this.retry = setTimeout(() => void this.listen(), 3000);
+      } else if (active) {
+        this.status = event.data || (this.remembered ? 'Vínculo en pausa.' : 'Sin vínculo. Revisá la red local y generá un QR nuevo.');
+      }
+    } else if (event.state === 'waiting') {
+      this.stopMonitoring();
+      this.remembered = true;
+      if (!this.listening) this.hosting = true;
+      this.status = this.listening ? 'Esperando al celular guardado…' : 'Vínculo guardado. Esperando que abras Nudos TV…';
+    } else if (event.state === 'connecting' && this.connecting) {
+      const steps: Record<string,string> = {
+        service:'Iniciando el servicio de TV en el celular…',
+        wifi:'Servicio iniciado · Comprobando WiFi…',
+        network:'1/3 · Buscando la TV en la red local…',
+        tls:'2/3 · Verificando la conexión segura…',
+        pair:'3/3 · Esperando confirmación de la TV…'
+      };
+      this.status = steps[event.data] || 'Preparando el vínculo por WiFi…';
     } else if (event.state === 'sharing') {
+      this.stopMonitoring();
+      this.remembered = true;
       this.hosting = true;
       this.status = 'Compartiendo por WiFi. Podés bloquear el celular.';
       this.publish();
     } else if (this.listening && event.state === 'qr') {
       void this.drawQR(event.data);
+    } else if (this.listening && event.state === 'handshake') {
+      this.status = 'Falló la conexión segura (' + event.data + '). ' +
+        (this.remembered ? 'Reintentando…' : 'Volvé a escanear el QR.');
     } else if (this.listening && event.state === 'paired') {
+      this.remembered = true;
       this.qr = '';
       this.status = 'Recibiendo nudos…';
     } else if (this.listening && event.state === 'board') {
@@ -123,8 +240,9 @@ export class TvLinkService {
   }
 
   async listen() {
+    clearTimeout(this.retry);
     this.listening = true;
-    this.status = 'Preparando el QR…';
+    this.status = this.remembered ? 'Buscando el celular guardado…' : 'Preparando el QR…';
     try {
       await this.ready;
       if (this.listening) await lan.listen();
@@ -140,7 +258,7 @@ export class TvLinkService {
     code.addData(data);
     code.make();
     this.qr = code.createDataURL(8, 32);
-    this.status = 'QR válido por 3 minutos · Un celular por sesión';
+    this.status = 'QR válido por 3 minutos · El vínculo quedará guardado';
   }
 
   async scan(video: HTMLVideoElement) {
@@ -168,10 +286,19 @@ export class TvLinkService {
           const qr = decode(frame.data, frame.width, frame.height, {inversionAttempts:'dontInvert'})?.data;
           if (qr?.startsWith('NUDOS1|')) {
             this.cancelScan();
-            this.hosting = true;
-            this.status = 'Conectando con la TV…';
+            this.status = 'Actualizá Nudos TV a 13.4 para guardar el vínculo.';
+            return;
+          }
+          if (qr?.startsWith('NUDOS2|')) {
+            this.cancelScan();
+            this.monitor('service');
             try { await lan.share({qr, board:this.local()}); }
-            catch { this.reset(); this.status = 'No se pudo conectar con la TV.'; }
+            catch (error) {
+              if (!this.connecting) return;
+              this.reset();
+              const reason = (error as Error)?.message;
+              this.status = reason?.startsWith('Android') ? reason : 'No se pudo iniciar el vínculo en el celular.';
+            }
             return;
           }
         }
@@ -197,6 +324,8 @@ export class TvLinkService {
   }
 
   private reset() {
+    clearTimeout(this.retry);
+    this.stopMonitoring();
     this.cancelScan();
     this.generation++;
     this.remote = undefined;
@@ -204,9 +333,10 @@ export class TvLinkService {
     this.status = this.pending = this.qr = this.lastBoard = '';
   }
 
-  disconnect() {
+  disconnect(forget = false) {
     this.reset();
-    void lan.stop();
+    if (forget) this.remembered = false;
+    void lan.stop({forget});
   }
 
   async send(action: Action, knot: string) {
@@ -214,6 +344,6 @@ export class TvLinkService {
     if (!b || this.pending || !b.items.some(item => item.id === knot)) return;
     this.pending = generateUUID();
     try { await lan.send({id:this.pending, action, knot, revision:b.revision}); }
-    catch { this.disconnect(); this.status = 'Se perdió la conexión.'; }
+    catch { if (this.remote) this.onEvent({state:'closed',data:''}); }
   }
 }
