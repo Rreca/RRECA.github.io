@@ -1,3 +1,4 @@
+import { FOCUS_MINUTES } from '../../services/focus-duration';
 import { Component, Input, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -37,7 +38,7 @@ export class FocusTimerModalComponent implements OnInit, OnDestroy {
   // Selector de minutos
   editingMinutes = false;
   selectedMinutes = 5;
-  readonly minuteOptions = [1, 2, 3, 5, 10, 15, 20, 25, 30];
+  readonly minuteOptions = FOCUS_MINUTES;
 
   private sub!: Subscription;
   private knotSub?: Subscription;
@@ -56,6 +57,9 @@ export class FocusTimerModalComponent implements OnInit, OnDestroy {
     this.sub = this.timer.state$.subscribe(s => {
       this.secondsLeft = s.secondsLeft;
       this.totalSeconds = s.totalSeconds;
+      if (s.running && s.knotId === this.knotId) {
+        this.selectedMinutes = Math.round(s.totalSeconds / 60) || 5;
+      }
       this.timeLabel = this.timer.formatTime(s.secondsLeft);
       this.timerClass = this.timer.timerClass(s.secondsLeft, s.totalSeconds);
       if (!s.running && s.endAt > 0 && s.secondsLeft <= 0) {

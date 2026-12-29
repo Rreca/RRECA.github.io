@@ -8,12 +8,14 @@ android {
     productFlavors {
         mobile {
             dimension "device"
-            versionCode 22
-            versionName "13.7"
+            versionCode 23
+            versionName "13.8"
         }
         tv {
             dimension "device"
             applicationIdSuffix ".tv"
+            versionCode 23
+            versionName "13.8"
             minSdkVersion 24
         }
     }

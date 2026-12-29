@@ -117,6 +117,34 @@ public class TimerForegroundService extends Service {
         }
         unlockWidget = intent.getIntExtra("unlock_widget", 0);
 
+        startCountdown(seconds);
+        if (intent.getBooleanExtra("external_start", false) && knotId != null) {
+            LockScreenNotifier.enqueue(this, picker ? "WIDGET_START" : "START", knotId);
+            LockScreenNotifier.applyStartLocally(this, knotId, title, picker);
+            LockScreenPlugin plugin = LockScreenPlugin.getInstance();
+            if (plugin != null) plugin.notifyPending();
+        }
+        NudosWidget.refresh(this);
+        UnlockWidget.refresh(this);
+        if (pluginInstance != null) pluginInstance.fireTimerStarted();
+
+        // La notificación de pantalla de bloqueo oculta el botón de iniciar mientras corre el timer
+        LockScreenNotifier.refresh(this);
+
+        return START_NOT_STICKY;
+    }
+
+    // Called on the main thread. Keep one service and one countdown for the same task.
+    boolean changeDuration(String id, int minutes) {
+        if (!running || !id.equals(knotId) || getRemainingMillis() == 0) return false;
+        startCountdown(minutes * 60);
+        NudosWidget.refresh(this);
+        UnlockWidget.refresh(this);
+        if (pluginInstance != null) pluginInstance.fireTimerStarted();
+        return true;
+    }
+
+    private void startCountdown(int seconds) {
         deadline = SystemClock.elapsedRealtime() + seconds * 1000L;
         totalSeconds = seconds;
         remainingSeconds = seconds;
@@ -152,20 +180,6 @@ public class TimerForegroundService extends Service {
             }
         };
         countDownTimer.start();
-        if (intent.getBooleanExtra("external_start", false) && knotId != null) {
-            LockScreenNotifier.enqueue(this, picker ? "WIDGET_START" : "START", knotId);
-            LockScreenNotifier.applyStartLocally(this, knotId, title, picker);
-            LockScreenPlugin plugin = LockScreenPlugin.getInstance();
-            if (plugin != null) plugin.notifyPending();
-        }
-        NudosWidget.refresh(this);
-        UnlockWidget.refresh(this);
-        if (pluginInstance != null) pluginInstance.fireTimerStarted();
-
-        // La notificación de pantalla de bloqueo oculta el botón de iniciar mientras corre el timer
-        LockScreenNotifier.refresh(this);
-
-        return START_NOT_STICKY;
     }
 
     @Override

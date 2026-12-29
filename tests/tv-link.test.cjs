@@ -12,7 +12,11 @@ const lan = {
   state: async () => ({sharing:false}), listen:async()=>{}, stop:async()=>{},
   send: async cmd => commands.push(cmd)
 };
+const durations = {exports:{}};
+require('vm').runInNewContext(ts.transpileModule(fs.readFileSync('src/app/services/focus-duration.ts','utf8'),
+  {compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,durations);
 const mocks = {
+  ...durations.exports,
   Injectable:()=>x=>x,generateUUID:require('crypto').randomUUID,
   Capacitor:{isNativePlatform:()=>true,getPlatform:()=>'android'},registerPlugin:()=>lan
 };
@@ -47,9 +51,42 @@ const tv=new TvLinkService({getKnots:()=>list,knots$:{subscribe(){}}},timer,
   handler({state:'board',data:JSON.stringify({...board,ack:commands[0].id,remaining:100000})});
   assert.equal(tv.pending,'');
   assert.equal(tv.remote.until,deadline);
+  await tv.send('start','b');
+  assert.match(tv.status,/Actualizá/);
+  assert.equal(commands.length,1);
+  const running = {...board,canSetDuration:true,running:'b',total:300,revision:'v2'};
+  handler({state:'board',data:JSON.stringify(running)});
+  await tv.send('duration','b',9);
+  await tv.send('duration','other',15);
+  assert.equal(commands.length,1);
+  await tv.send('duration','b',15);
+  await tv.send('duration','b',20);
+  assert.equal(commands.length,2);
+  assert.equal(commands[1].minutes,15);
+  assert.equal(commands[1].revision,'v2');
+  assert.equal(commands[1].action,'duration');
+  handler({state:'board',data:JSON.stringify({...running,ack:commands[1].id,clock:900,remaining:900000,total:900})});
+  assert.equal(tv.pending,'');
+  assert(Math.abs(tv.remote.until-Date.now()-900000)<1000);
   handler({state:'closed'});
   assert(!tv.remote);
   assert.equal(tv.local().items[0].title,'Primero');
+  for (const estimate of [undefined, null, 1, 5, 25, 30]) {
+    list[0].estMinutes = estimate;
+    assert.equal(tv.local().items[0].minutes,5);
+    tv.apply('start','a');
+    assert.equal(timer.snapshot.totalSeconds,300);
+    assert.throws(()=>tv.apply('duration','a',7));
+    for (const min of [1,2,3,5,10,15,20,25,30]) {
+      tv.apply('duration','a',min);
+      assert.equal(timer.snapshot.totalSeconds,min*60);
+      assert.equal(timer.snapshot.knotId,'a');
+    }
+    assert.equal(list[0].estMinutes,estimate);
+    tv.apply('stop','a');
+    assert.throws(()=>tv.apply('duration','a',10));
+  }
+  console.log('OK: TV starts at 5, local and linked duration changes, old phone and stale commands');
   tv.apply('short','a'); assert.equal(timer.snapshot.totalSeconds,120);
   tv.apply('stop','a'); assert(!timer.snapshot.running);
   tv.apply('done','a'); assert.equal(tv.local().items.length,0);

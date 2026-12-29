@@ -31,7 +31,26 @@ progress { display:block; width:100%; height:.8vw; margin:1vw 0 3vw; border:0; }
 progress::-webkit-progress-bar { background:#405565; border-radius:1vw; }
 progress::-webkit-progress-value { background:#9bebca; border-radius:1vw; }
 .center { text-align:center; }
-.clock { font:600 14vw/1.15 system-ui; font-variant-numeric:tabular-nums; }
+.clock { font:600 11vw/1.15 system-ui; font-variant-numeric:tabular-nums; }
 .clock.timer-green {color:#9bebca}
 .clock.timer-yellow {color:#ffda89}
 .clock.timer-red {color:#ff9284}
+
+.center p { margin:.5vw 0; -webkit-line-clamp:1; }
+.center progress { margin:.8vw 0 1.5vw; }
+.durations {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:1vw;
+  margin-bottom:1.6vw;
+  color:#c0d1da;
+}
+.durations button {
+  width:6vw;
+  margin:0;
+  padding:1vw 0;
+  font-weight:600;
+  font-variant-numeric:tabular-nums;
+}
+.durations button[aria-pressed=true] { background:#9bebca; color:#102923; }

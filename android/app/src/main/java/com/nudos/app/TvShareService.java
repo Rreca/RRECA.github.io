@@ -283,6 +283,7 @@ public class TvShareService extends Service {
             }
             state.put("done", state.getInt("done") + hidden);
             TimerForegroundService timer = TimerForegroundService.active();
+            state.put("canSetDuration", true);
             state.put("running", timer == null || timer.getKnotId() == null ? "" : timer.getKnotId());
             state.put("remaining", timer == null ? 0 : timer.getRemainingMillis());
             state.put("total", timer == null ? 0 : timer.getTotalSeconds());
@@ -316,11 +317,21 @@ public class TvShareService extends Service {
         TimerForegroundService timer = TimerForegroundService.active();
         if ("start".equals(action) || "short".equals(action)) {
             if (timer != null) { publish(ack, "Ya hay un reloj activo."); return; }
-            int minutes = "short".equals(action) ? 2 : item.optInt("minutes", 25);
-            if (minutes < 1 || minutes > 1440) { publish(ack, "Duración inválida."); return; }
+            int minutes = "short".equals(action) ? 2 : 5;
             startService(new Intent(this, TimerForegroundService.class)
                     .putExtra("seconds", minutes * 60).putExtra("knot_id", id)
                     .putExtra("title", item.getString("title")));
+        } else if ("duration".equals(action)) {
+            int minutes = cmd.optInt("minutes", 0);
+            switch (minutes) {
+                case 1: case 2: case 3: case 5: case 10: case 15: case 20: case 25: case 30:
+                    break;
+                default: publish(ack, "Duración inválida."); return;
+            }
+            if (timer == null || !timer.changeDuration(id, minutes)) {
+                publish(ack, "El reloj ya no está activo.");
+                return;
+            }
         } else if ("done".equals(action) || "stop".equals(action)) {
             if ("done".equals(action) && !LockScreenNotifier.enqueue(this, "TV_DONE", id)) {
                 publish(ack, "No se pudo guardar la acción. Intentá otra vez.");
