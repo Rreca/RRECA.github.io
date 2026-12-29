@@ -52,7 +52,7 @@ describe('ChainViewComponent', () => {
       'transitionToDoing',
       'transitionToDone',
     ]);
-    mockTimerService = jasmine.createSpyObj('TimerService', ['start']);
+    mockTimerService = jasmine.createSpyObj('TimerService', ['start'], { snapshot: { knotId: 'knot-1' } });
     mockModalCtrl = jasmine.createSpyObj('ModalController', ['create']);
     mockAlertCtrl = jasmine.createSpyObj('AlertController', ['create']);
 
@@ -268,4 +268,26 @@ describe('ChainViewComponent', () => {
       expect(component.refresh.emit).toHaveBeenCalled();
     }));
   });
+
+  for (const role of ['confirm', 'cancel']) {
+    it('opens capture for the tapped chain and handles ' + role, fakeAsync(() => {
+      mockChainService.getChainKnots.and.returnValue([]);
+      component.chains = [makeChain(), makeChain({ id: 'second' })];
+      component.toggleCollapse('second');
+      mockModalCtrl.create.and.resolveTo({
+        present: async () => {},
+        onDidDismiss: async () => ({ role }),
+      } as HTMLIonModalElement);
+      const refresh = spyOn(component.refresh, 'emit');
+      fixture.detectChanges();
+      fixture.nativeElement.querySelectorAll('.capture-knot')[1].click();
+      tick();
+      expect(mockModalCtrl.create).toHaveBeenCalledWith(jasmine.objectContaining({
+        componentProps: { initialChainId: 'second' },
+      }));
+      expect(component.isCollapsed('second')).toBeTrue();
+      expect(mockAlertCtrl.create).not.toHaveBeenCalled();
+      expect(refresh.calls.count()).toBe(role === 'confirm' ? 1 : 0);
+    }));
+  }
 });

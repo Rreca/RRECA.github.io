@@ -1,8 +1,10 @@
 import { Component, Input, Output, EventEmitter } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { CdkDropList, CdkDrag, CdkDragHandle, CdkDragDrop } from '@angular/cdk/drag-drop';
-import { ModalController, AlertController, IonButton } from '@ionic/angular/standalone';
+import { ModalController, AlertController, IonIcon, IonButton } from '@ionic/angular/standalone';
 
+import { addOutline, trashOutline } from 'ionicons/icons';
+import { CaptureModalComponent } from '../capture-modal/capture-modal.component';
 import { Chain } from '../../models/chain.model';
 import { Knot } from '../../models/knot.model';
 import { ChainService } from '../../services/chain.service';
@@ -17,7 +19,7 @@ import { KnotDetailModalComponent } from '../knot-detail-modal/knot-detail-modal
   templateUrl: './chain-view.component.html',
   styleUrls: ['./chain-view.component.scss'],
   standalone: true,
-  imports: [CommonModule, IonButton, CdkDropList, CdkDrag, CdkDragHandle],
+  imports: [CommonModule, IonIcon, IonButton, CdkDropList, CdkDrag, CdkDragHandle],
 })
 export class ChainViewComponent {
   @Input() chains: Chain[] = [];
@@ -75,9 +77,25 @@ export class ChainViewComponent {
     return item.id;
   }
 
+  readonly addIcon = addOutline;
+  readonly trashIcon = trashOutline;
+
+  async captureKnot(chain: Chain): Promise<void> {
+    const modal = await this.modalController.create({
+      component: CaptureModalComponent,
+      componentProps: { initialChainId: chain.id },
+      breakpoints: [0, 1],
+      initialBreakpoint: 1,
+    });
+    await modal.present();
+    const { role } = await modal.onDidDismiss();
+    if (role === 'confirm') this.refresh.emit();
+  }
+
   async confirmDelete(chain: Chain): Promise<void> {
     const alert = await this.alertController.create({
       header: 'Eliminar cadena',
+      subHeader: chain.name,
       message: 'Las tareas se conservarán y quedarán sin cadena.',
       buttons: [
         { text: 'Cancelar', role: 'cancel' },

@@ -9,9 +9,16 @@
         <span class="chain-title-text">{{ chain.name }}</span>
         <span class="chain-count">{{ getDoneCount(chain.id) }}/{{ getKnots(chain.id).length }}</span>
       </h3>
-      <ion-button size="small" fill="clear" color="danger"
-                  [attr.aria-label]="'Eliminar cadena ' + chain.name"
-                  (click)="confirmDelete(chain)">Eliminar</ion-button>
+      <button type="button" class="capture-knot"
+              [attr.aria-label]="'Capturar nudo en ' + chain.name"
+              (click)="captureKnot(chain)">
+        <ion-icon [icon]="addIcon" aria-hidden="true"></ion-icon>Nudo
+      </button>
+      <button type="button" class="delete-chain" title="Eliminar cadena"
+              [attr.aria-label]="'Eliminar cadena ' + chain.name"
+              (click)="confirmDelete(chain)">
+        <ion-icon [icon]="trashIcon" aria-hidden="true"></ion-icon>
+      </button>
     </div>
     <div *ngIf="!isCollapsed(chain.id)"
          class="timeline-container"
