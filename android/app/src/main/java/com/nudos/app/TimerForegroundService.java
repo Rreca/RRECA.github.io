@@ -68,6 +68,15 @@ public class TimerForegroundService extends Service {
         return timer != null && timer.running ? timer : null;
     }
 
+    // Called on the main thread by the private widget receiver.
+    void cancelForSelection() {
+        running = false;
+        if (countDownTimer != null) countDownTimer.cancel();
+        stopForeground(true);
+        stopSelf();
+        if (pluginInstance != null) pluginInstance.fireTimerCancelled(0, true);
+    }
+
     public int getTotalSeconds() {
         return totalSeconds;
     }
@@ -101,6 +110,11 @@ public class TimerForegroundService extends Service {
             title = "Timer de enfoque";
         }
         knotId = intent.getStringExtra("knot_id");
+        boolean picker = intent.getBooleanExtra("widget_picker", false);
+        if (picker && !NudosWidget.isSelected(this, knotId)) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         unlockWidget = intent.getIntExtra("unlock_widget", 0);
 
         deadline = SystemClock.elapsedRealtime() + seconds * 1000L;
@@ -111,6 +125,7 @@ public class TimerForegroundService extends Service {
         Notification notification = buildNotification(remainingSeconds);
         startForeground(NOTIFICATION_ID, notification);
 
+        if (knotId != null) NudosWidget.remember(this, knotId);
         running = true;
         TvShareService.timerChanged();
 
@@ -138,8 +153,8 @@ public class TimerForegroundService extends Service {
         };
         countDownTimer.start();
         if (intent.getBooleanExtra("external_start", false) && knotId != null) {
-            LockScreenNotifier.enqueue(this, "START", knotId);
-            LockScreenNotifier.applyStartLocally(this, knotId, title);
+            LockScreenNotifier.enqueue(this, picker ? "WIDGET_START" : "START", knotId);
+            LockScreenNotifier.applyStartLocally(this, knotId, title, picker);
             LockScreenPlugin plugin = LockScreenPlugin.getInstance();
             if (plugin != null) plugin.notifyPending();
         }

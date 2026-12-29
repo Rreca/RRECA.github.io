@@ -160,6 +160,25 @@ export class RulesService {
 
   // ─── Transiciones ────────────────────────────────────────────────────────
 
+  // Swap both statuses in one write, even when all three unlockable slots are full.
+  startWidgetFocus(knotId: string): void {
+    const knots = this.store.getKnots();
+    const previous = knots.find(k => k.status === 'DOING');
+    if (!previous) return this.transitionToDoing(knotId);
+    const target = knots.find(k => k.id === knotId && k.status === 'UNLOCKABLE');
+    if (!target) return;
+    const now = Date.now();
+    previous.status = 'UNLOCKABLE';
+    target.status = 'DOING';
+    for (const knot of [previous, target]) {
+      knot.updatedAt = knot.lastTouchedAt = now;
+    }
+    this.store.saveKnots(knots);
+    for (const knot of [previous, target]) {
+      this.store.logEvent('STATUS_CHANGED', { knotId: knot.id, newStatus: knot.status });
+    }
+  }
+
   transitionToDoing(knotId: string): void {
     if (!this.canStartDoing()) {
       throw new Error('Ya hay un EN PROGRESO. Pausá o terminá el actual.');

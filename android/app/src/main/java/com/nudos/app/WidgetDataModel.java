@@ -1,10 +1,15 @@
 package com.nudos.app;
 
+import java.util.ArrayList;
+import java.util.List;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 public class WidgetDataModel {
 
+    final List<CurrentKnot> tasks = new ArrayList<>(3);
+    private CurrentKnot firstAvailable;
     public final CurrentKnot currentKnot;
     public final NextUnlockable nextUnlockable;
     public final int doneTodayCount;
@@ -59,7 +64,46 @@ public class WidgetDataModel {
         doneTodayCount = obj.optInt("doneTodayCount", 0);
         dailyGoal = obj.optInt("dailyGoal", 1);
 
-        return new WidgetDataModel(currentKnot, nextUnlockable, doneTodayCount, dailyGoal, true);
+        WidgetDataModel data = new WidgetDataModel(currentKnot, nextUnlockable, doneTodayCount, dailyGoal, true);
+        boolean doing = currentKnot != null && currentKnot.id.equals(obj.optString("doingId"));
+        if (!doing) data.addTask(currentKnot);
+        JSONArray choices = obj.optJSONArray("choices");
+        if (choices != null) {
+            for (int i = 0; i < choices.length() && data.tasks.size() < 3; i++) {
+                JSONObject item = choices.optJSONObject(i);
+                if (item != null) data.addTask(new CurrentKnot(item.optString("id"), item.optString("title"),
+                        item.isNull("estMinutes") ? null : item.optInt("estMinutes"),
+                        item.isNull("nextStep") ? null : item.optString("nextStep")));
+            }
+        } else if (nextUnlockable != null) {
+            data.addTask(new CurrentKnot(nextUnlockable.id, nextUnlockable.title, null, null));
+        }
+        // Keep a started task available to resume without displacing any unlockable.
+        if (doing) data.addTask(currentKnot);
+        // Keep rows in place when a task moves between UNLOCKABLE and DOING.
+        JSONArray order = obj.optJSONArray("taskOrder");
+        if (order != null) {
+            List<String> ids = new ArrayList<>();
+            for (int i = 0; i < order.length(); i++) ids.add(order.optString(i));
+            java.util.Collections.sort(data.tasks, (a, b) -> Integer.compare(ids.indexOf(a.id), ids.indexOf(b.id)));
+        }
+        return data;
+    }
+
+    void addTask(CurrentKnot task) {
+        if (task == null || task.id.isEmpty() || tasks.size() >= 3 || find(task.id) != null) return;
+        if (tasks.isEmpty()) firstAvailable = task;
+        tasks.add(task);
+    }
+
+    CurrentKnot find(String id) {
+        for (CurrentKnot task : tasks) if (task.id.equals(id)) return task;
+        return null;
+    }
+
+    CurrentKnot selected(String id) {
+        CurrentKnot saved = find(id);
+        return saved != null ? saved : firstAvailable;
     }
 
     public static int computeTimerSeconds(Integer estMinutes) {

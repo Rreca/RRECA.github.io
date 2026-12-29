@@ -1,5 +1,5 @@
 import { Injectable, NgZone } from '@angular/core';
-import { BehaviorSubject, Subscription, interval } from 'rxjs';
+import { BehaviorSubject, Subject, Subscription, interval } from 'rxjs';
 import { StoreService } from './store.service';
 import { Platform } from '@ionic/angular/standalone';
 import TimerPlugin from '../plugins/timer-plugin';
@@ -21,6 +21,7 @@ export class TimerService {
     secondsLeft: 300,
     totalSeconds: 300,
   });
+  readonly widgetSelectionChanged$ = new Subject<void>();
   readonly state$ = this.stateSubject.asObservable();
 
   private revision = 0;
@@ -53,6 +54,7 @@ export class TimerService {
           knotId: null,
           secondsLeft: event.remainingSeconds,
         });
+        if (event.selectionChanged) this.widgetSelectionChanged$.next();
       });
     });
 

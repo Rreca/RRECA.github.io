@@ -6,10 +6,15 @@ import android.content.Intent;
 
 public class WidgetTimerReceiver extends BroadcastReceiver {
 
+    static final String SELECT = "com.nudos.app.WIDGET_SELECT";
     public static final String ACTION_START_TIMER = "com.nudos.app.ACTION_WIDGET_START_TIMER";
 
     @Override
     public void onReceive(Context context, Intent intent) {
+        if (SELECT.equals(intent.getAction())) {
+            NudosWidget.select(context, intent.getStringExtra("knot_id"));
+            return;
+        }
         if (ACTION_START_TIMER.equals(intent.getAction())) {
             int seconds = intent.getIntExtra("seconds", 300);
             String title = intent.getStringExtra("title");

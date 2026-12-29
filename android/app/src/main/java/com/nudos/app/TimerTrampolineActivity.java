@@ -25,6 +25,12 @@ public class TimerTrampolineActivity extends Activity {
         }
         String knotId = getIntent().getStringExtra("knot_id");
 
+        boolean fromPicker = getIntent().getBooleanExtra("widget_picker", false);
+        if (fromPicker && !NudosWidget.isSelected(this, knotId)) {
+            NudosWidget.refresh(this);
+            finish();
+            return;
+        }
         int seconds = getIntent().getIntExtra("seconds", 300);
         String title = getIntent().getStringExtra("title");
         if (title == null || title.isEmpty()) {
@@ -36,6 +42,7 @@ public class TimerTrampolineActivity extends Activity {
         Intent serviceIntent = new Intent(this, TimerForegroundService.class);
         serviceIntent.putExtra("unlock_widget", getIntent().getIntExtra("unlock_widget", 0));
         serviceIntent.putExtra("external_start", true);
+        serviceIntent.putExtra("widget_picker", fromPicker);
         serviceIntent.putExtra("seconds", seconds);
         serviceIntent.putExtra("title", title);
         serviceIntent.putExtra("knot_id", knotId);

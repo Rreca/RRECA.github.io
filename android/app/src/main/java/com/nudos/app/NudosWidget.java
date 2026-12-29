@@ -13,14 +13,36 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-/**
- * AppWidgetProvider for the Nudos home screen widget.
- * Displays the current DOING knot, daily progress, and next unlockable knot.
- * Enables zero-friction timer start without opening the app.
- */
 public class NudosWidget extends AppWidgetProvider {
+    private static final int[] ROWS = { R.id.task_1, R.id.task_2, R.id.task_3 };
+    private static final String PREFS = "com.nudos.app.widget_data";
+    private static final String SELECTED = "selected_task";
 
-    private static final String ACTION_OPEN_KNOT = "com.nudos.app.ACTION_OPEN_KNOT";
+    static void remember(Context context, String id) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(SELECTED, id).apply();
+    }
+
+    private static WidgetDataModel.CurrentKnot selected(Context context, WidgetDataModel data) {
+        String saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(SELECTED, null);
+        return data.selected(saved);
+    }
+
+    static boolean isSelected(Context context, String id) {
+        WidgetDataModel.CurrentKnot task = selected(context, WidgetDataParser.parse(context));
+        return task != null && task.id.equals(id);
+    }
+
+    static void select(Context context, String id) {
+        WidgetDataModel data = WidgetDataParser.parse(context);
+        if (data.find(id) == null) {
+            refresh(context);
+            return;
+        }
+        remember(context, id);
+        TimerForegroundService timer = TimerForegroundService.active();
+        if (timer != null && !id.equals(timer.getKnotId())) timer.cancelForSelection();
+        refresh(context);
+    }
 
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
@@ -51,71 +73,59 @@ public class NudosWidget extends AppWidgetProvider {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_nudos);
         WidgetDataModel data = WidgetDataParser.parse(context);
 
-        // Global tap-to-open-app PendingIntent (works on any non-button area)
-        Intent openAppIntent = new Intent(context, MainActivity.class);
-        openAppIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent openAppPendingIntent = PendingIntent.getActivity(
-                context, 50, openAppIntent,
+        PendingIntent openApp = PendingIntent.getActivity(context, 50,
+                new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        views.setOnClickPendingIntent(R.id.txt_mantra, openAppPendingIntent);
-        views.setOnClickPendingIntent(R.id.txt_date, openAppPendingIntent);
-        views.setOnClickPendingIntent(R.id.txt_current_title, openAppPendingIntent);
-
-        // Always show the date in Spanish: "Sábado, 1 de agosto"
-        Locale es = new Locale("es", "ES");
-        SimpleDateFormat sdf = new SimpleDateFormat("EEEE, d 'de' MMMM", es);
-        String dateStr = sdf.format(new Date());
-        // Capitalize first letter
-        dateStr = dateStr.substring(0, 1).toUpperCase() + dateStr.substring(1);
-        views.setTextViewText(R.id.txt_date, dateStr);
+        views.setOnClickPendingIntent(R.id.widget_header, openApp);
+        views.setOnClickPendingIntent(R.id.txt_empty_state, openApp);
+        views.setOnClickPendingIntent(R.id.txt_next_step, openApp);
+        String date = new SimpleDateFormat("EEE d MMM", new Locale("es", "AR")).format(new Date());
+        views.setTextViewText(R.id.txt_date, "NUDOS  ·  " + date);
+        renderProgressSection(views, data);
 
         TimerForegroundService timer = TimerForegroundService.active();
-        views.setViewVisibility(R.id.timer_active, timer == null ? View.GONE : View.VISIBLE);
-        if (timer == null) views.setChronometer(R.id.timer_countdown, 0, null, false);
-        if (!data.isValid && timer == null) {
-            // Hide normal sections, show empty state
-            views.setViewVisibility(R.id.txt_current_title, View.GONE);
-            views.setViewVisibility(R.id.txt_next_step, View.GONE);
-            views.setViewVisibility(R.id.btn_start_timer, View.GONE);
-            views.setViewVisibility(R.id.txt_progress, View.GONE);
-            views.setViewVisibility(R.id.progress_bar, View.GONE);
-            views.setViewVisibility(R.id.txt_next_unlockable_title, View.GONE);
-            views.setViewVisibility(R.id.txt_empty_state, View.VISIBLE);
-            views.setTextViewText(R.id.txt_empty_state, "Abre Nudos para empezar");
-
-            // Tap-to-open-app PendingIntent
-            Intent appIntent = new Intent(context, MainActivity.class);
-            appIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            PendingIntent appPendingIntent = PendingIntent.getActivity(
-                    context, 0, appIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            views.setOnClickPendingIntent(R.id.txt_empty_state, appPendingIntent);
-
-            return views;
+        WidgetDataModel.CurrentKnot task = timer == null ? selected(context, data) : data.find(timer.getKnotId());
+        views.setViewVisibility(R.id.txt_empty_state, data.tasks.isEmpty() ? View.VISIBLE : View.GONE);
+        views.setTextViewText(R.id.txt_empty_state, data.isValid ? "Sin tareas disponibles · Abrir Nudos" : "Abrí Nudos para empezar");
+        for (int i = 0; i < ROWS.length; i++) {
+            int row = ROWS[i];
+            views.setViewVisibility(row, i < data.tasks.size() ? View.VISIBLE : View.GONE);
+            if (i >= data.tasks.size()) continue;
+            WidgetDataModel.CurrentKnot item = data.tasks.get(i);
+            boolean checked = item == task;
+            views.setTextViewText(row, (checked ? "●  " : "○  ") + item.title);
+            views.setTextColor(row, checked ? 0xFFFFFFFF : 0xFFE2E8F0);
+            views.setInt(row, "setBackgroundResource", checked ? R.drawable.widget_selected : 0);
+            views.setContentDescription(row, (checked ? "Seleccionada: " : "Elegir: ") + item.title);
+            Intent pick = new Intent(context, WidgetTimerReceiver.class).setAction(WidgetTimerReceiver.SELECT)
+                    .setData(android.net.Uri.fromParts("nudos-task", item.id, null))
+                    .putExtra("knot_id", item.id);
+            views.setOnClickPendingIntent(row, PendingIntent.getBroadcast(context, 310 + i, pick,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         }
 
-        // Data is valid — show normal sections, hide empty state
-        views.setViewVisibility(R.id.txt_empty_state, View.GONE);
-        views.setViewVisibility(R.id.txt_current_title, View.VISIBLE);
-        views.setViewVisibility(R.id.txt_progress, View.VISIBLE);
-        views.setViewVisibility(R.id.progress_bar, View.VISIBLE);
-        views.setViewVisibility(R.id.txt_next_unlockable_title, View.VISIBLE);
-
+        String step = task != null ? task.nextStep : timer != null ? timer.getTitle() : null;
+        views.setViewVisibility(R.id.txt_next_step, step == null || step.isEmpty() ? View.GONE : View.VISIBLE);
+        views.setTextViewText(R.id.txt_next_step, step);
+        views.setViewVisibility(R.id.timer_active, timer == null ? View.GONE : View.VISIBLE);
+        views.setViewVisibility(R.id.btn_start_timer, timer == null && task != null ? View.VISIBLE : View.GONE);
         if (timer == null) {
-            renderCurrentKnotSection(context, views, data);
+            views.setChronometer(R.id.timer_countdown, 0, null, false);
+            if (task != null) {
+                views.setContentDescription(R.id.btn_start_timer, "Iniciar temporizador para " + task.title);
+                Intent play = new Intent(context, TimerTrampolineActivity.class)
+                        .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_HISTORY)
+                        .putExtra("widget_picker", true)
+                        .putExtra("seconds", WidgetDataModel.computeTimerSeconds(task.estMinutes))
+                        .putExtra("title", task.title).putExtra("knot_id", task.id);
+                views.setOnClickPendingIntent(R.id.btn_start_timer, PendingIntent.getActivity(context, 301, play,
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+            }
         } else {
-            views.setViewVisibility(R.id.btn_start_timer, View.GONE);
             TimerPalette colors = TimerPalette.forTime(timer.getRemainingSeconds(), timer.getTotalSeconds());
             views.setInt(R.id.timer_active, "setBackgroundColor", colors.background);
             views.setTextColor(R.id.timer_countdown, colors.text);
             views.setTextColor(R.id.timer_focus_label, colors.text);
-            views.setTextViewText(R.id.txt_current_title, timer.getTitle());
-            views.setViewVisibility(R.id.txt_next_step, View.GONE);
-            if (data.currentKnot != null && data.currentKnot.id.equals(timer.getKnotId())
-                    && data.currentKnot.nextStep != null) {
-                views.setTextViewText(R.id.txt_next_step, data.currentKnot.nextStep);
-                views.setViewVisibility(R.id.txt_next_step, View.VISIBLE);
-            }
             if (android.os.Build.VERSION.SDK_INT >= 24) {
                 views.setChronometerCountDown(R.id.timer_countdown, true);
                 views.setChronometer(R.id.timer_countdown, timer.getDeadline(), null, true);
@@ -130,41 +140,7 @@ public class NudosWidget extends AppWidgetProvider {
             views.setOnClickPendingIntent(R.id.timer_active, open);
             views.setOnClickPendingIntent(R.id.timer_countdown, open);
         }
-        renderProgressSection(views, data);
-        renderNextUnlockableSection(context, views, data);
-
         return views;
-    }
-
-    private void renderCurrentKnotSection(Context context, RemoteViews views, WidgetDataModel data) {
-        if (data.currentKnot != null) {
-            views.setTextViewText(R.id.txt_current_title, data.currentKnot.title);
-
-            // Next step visibility
-            if (data.currentKnot.nextStep != null) {
-                views.setViewVisibility(R.id.txt_next_step, View.VISIBLE);
-                views.setTextViewText(R.id.txt_next_step, data.currentKnot.nextStep);
-            } else {
-                views.setViewVisibility(R.id.txt_next_step, View.GONE);
-            }
-
-            views.setViewVisibility(R.id.btn_start_timer, View.VISIBLE);
-            views.setContentDescription(R.id.btn_start_timer, "Iniciar temporizador para " + data.currentKnot.title);
-            int timerSeconds = WidgetDataModel.computeTimerSeconds(data.currentKnot.estMinutes);
-            Intent timerIntent = new Intent(context, TimerTrampolineActivity.class);
-            timerIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_HISTORY);
-            timerIntent.putExtra("seconds", timerSeconds);
-            timerIntent.putExtra("title", data.currentKnot.title);
-            timerIntent.putExtra("knot_id", data.currentKnot.id);
-            PendingIntent timerPendingIntent = PendingIntent.getActivity(
-                    context, 301, timerIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            views.setOnClickPendingIntent(R.id.btn_start_timer, timerPendingIntent);
-        } else {
-            views.setTextViewText(R.id.txt_current_title, "Sin nudo activo");
-            views.setViewVisibility(R.id.txt_next_step, View.GONE);
-            views.setViewVisibility(R.id.btn_start_timer, View.GONE);
-        }
     }
 
     private void renderProgressSection(RemoteViews views, WidgetDataModel data) {
@@ -174,27 +150,8 @@ public class NudosWidget extends AppWidgetProvider {
         int progressPercent = WidgetDataModel.computeProgressPercent(data.doneTodayCount, data.dailyGoal);
         views.setProgressBar(R.id.progress_bar, 100, progressPercent, false);
 
-        if (WidgetDataModel.isGoalMet(data.doneTodayCount, data.dailyGoal)) {
-            // Apply color change to indicate goal met
-            views.setTextColor(R.id.txt_progress, 0xFF4CAF50); // Green text for goal met
-        }
+        views.setTextColor(R.id.txt_progress, WidgetDataModel.isGoalMet(data.doneTodayCount, data.dailyGoal)
+                ? 0xFF86EFAC : 0xFFFFFFFF);
     }
 
-    private void renderNextUnlockableSection(Context context, RemoteViews views, WidgetDataModel data) {
-        if (data.nextUnlockable != null) {
-            views.setTextViewText(R.id.txt_next_unlockable_title, data.nextUnlockable.title);
-
-            // Deep-link PendingIntent
-            Intent deepLinkIntent = new Intent(context, MainActivity.class);
-            deepLinkIntent.setAction(ACTION_OPEN_KNOT);
-            deepLinkIntent.putExtra("knot_id", data.nextUnlockable.id);
-            deepLinkIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            PendingIntent deepLinkPendingIntent = PendingIntent.getActivity(
-                    context, 2, deepLinkIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            views.setOnClickPendingIntent(R.id.txt_next_unlockable_title, deepLinkPendingIntent);
-        } else {
-            views.setTextViewText(R.id.txt_next_unlockable_title, "Nada desbloqueable");
-        }
-    }
 }

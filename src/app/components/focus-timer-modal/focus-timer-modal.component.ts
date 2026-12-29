@@ -64,6 +64,10 @@ export class FocusTimerModalComponent implements OnInit, OnDestroy {
       }
     });
 
+    this.sub.add(this.timer.widgetSelectionChanged$.subscribe(() => {
+      this.modal.dismiss(null, 'paused').catch(() => {});
+    }));
+
     // Si el nudo se marca HECHO desde fuera (p. ej. botón de la notificación), cerrar este popup
     this.knotSub = this.store.knots$.subscribe(() => {
       if (this.celebrating) return;

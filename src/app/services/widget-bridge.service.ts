@@ -23,7 +23,11 @@ export class WidgetBridgeService {
     const nextUnlockable = available[0];
 
     const data: WidgetData = {
-      choices: available.map(({ id, title }) => ({ id, title })),
+      taskOrder: knots.filter(k => k.status === 'UNLOCKABLE' || k.status === 'DOING').map(k => k.id),
+      doingId: currentKnot?.status === 'DOING' ? currentKnot.id : null,
+      choices: available.map(({ id, title, estMinutes, nextStep }) => ({
+        id, title, estMinutes: estMinutes ?? null, nextStep: nextStep ?? null,
+      })),
       currentKnot: currentKnot ? {
         id: currentKnot.id,
         title: currentKnot.title,

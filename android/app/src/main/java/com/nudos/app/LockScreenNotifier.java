@@ -217,19 +217,29 @@ public final class LockScreenNotifier {
         } catch (Exception ignored) {}
     }
 
-    static void applyStartLocally(Context ctx, String knotId, String title) {
+    static void applyStartLocally(Context ctx, String knotId, String title, boolean fromPicker) {
         try {
             JSONObject o = readWidgetJson(ctx);
-            if (o.optJSONObject("currentKnot") == null) {
-                JSONObject cur = new JSONObject();
-                cur.put("id", knotId);
-                cur.put("title", title);
-                cur.put("estMinutes", JSONObject.NULL);
-                cur.put("nextStep", JSONObject.NULL);
-                o.put("currentKnot", cur);
-                o.put("nextUnlockable", JSONObject.NULL);
-                writeWidgetJson(ctx, o);
+            JSONObject previous = o.optJSONObject("currentKnot");
+            if (previous != null && !fromPicker) return;
+            JSONArray choices = o.optJSONArray("choices");
+            if (choices == null) choices = new JSONArray();
+            JSONObject selected = previous != null && knotId.equals(previous.optString("id")) ? previous : null;
+            for (int i = 0; i < choices.length(); i++) {
+                JSONObject item = choices.optJSONObject(i);
+                if (item != null && knotId.equals(item.optString("id"))) {
+                    selected = item;
+                    choices.remove(i);
+                    break;
+                }
             }
+            if (selected == null) selected = new JSONObject().put("id", knotId).put("title", title);
+            if (previous != null && !knotId.equals(previous.optString("id"))) choices.put(previous);
+            o.put("currentKnot", selected);
+            o.put("doingId", knotId);
+            o.put("choices", choices);
+            o.put("nextUnlockable", choices.optJSONObject(0));
+            writeWidgetJson(ctx, o);
         } catch (Exception ignored) {}
     }
 }
