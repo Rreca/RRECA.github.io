@@ -378,4 +378,28 @@ describe('CaptureModalComponent - Chain Flow', () => {
       }));
     });
   }
+
+  it('preselects the sequence in the selector and saves the association', async () => {
+    const chain = chainService.createChain('Mudanza');
+    chainService.createChain('Otra');
+    fixture.componentRef.setInput('initialChainId', chain.id);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const select: HTMLSelectElement = fixture.nativeElement.querySelector('#chain');
+    expect(select.selectedOptions[0].textContent).toContain('Mudanza');
+    component.title = 'Buscar cajas';
+    await component.submit();
+    expect(store.getKnots()[0].chainId).toBe(chain.id);
+  });
+
+  it('allows changing the suggested chain before saving', async () => {
+    const chain = chainService.createChain('Casa');
+    const other = chainService.createChain('Trabajo');
+    component.initialChainId = chain.id;
+    fixture.detectChanges();
+    component.selectChain('id:' + other.id);
+    component.title = 'Llamar';
+    await component.submit();
+    expect(store.getKnots()[0].chainId).toBe(other.id);
+  });
 });

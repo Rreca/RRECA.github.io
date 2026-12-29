@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit } from '@angular/core';
+import { Component, DestroyRef, Input, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { warningOutline } from 'ionicons/icons';
 import { CommonModule } from '@angular/common';
@@ -29,6 +29,7 @@ import { generateUUID } from '../../utils/utils';
   ],
 })
 export class CaptureModalComponent implements OnInit {
+  @Input() initialChainId?: string;
   title = '';
   blockReason: BlockReason = 'NONE';
   contextPick = 'AUTO';
@@ -76,6 +77,9 @@ export class CaptureModalComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
+    if (this.initialChainId && this.chainService.getChainById(this.initialChainId)) {
+      this.selectChain('id:' + this.initialChainId);
+    }
     this.store.knots$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(knots => {
       this.chainCounts.clear();
       for (const { chainId } of knots) {

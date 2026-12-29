@@ -13,6 +13,36 @@
   margin-bottom: 12px;
 }
 
+.chain-header button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: 4px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+
+  ion-icon { font-size: 20px; }
+  &:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  &:active { filter: brightness(.9); }
+}
+
+.capture-knot {
+  padding: 0 10px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+.delete-chain {
+  background: transparent;
+  color: var(--color-danger);
+  &:hover, &:focus-visible { background: var(--color-danger-soft); }
+}
+
 .chain-header .chain-name {
   flex: 1;
   min-width: 0;
