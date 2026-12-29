@@ -131,7 +131,7 @@ public class TvShareService extends Service {
         lastError = "";
         main.postDelayed(timeout, 20000);
         try {
-            showNotification();
+            startForeground(1035, notification());
         } catch (RuntimeException e) {
             lastError = "Android no pudo iniciar el servicio de TV (" + e.getClass().getSimpleName() + ").";
             stopSelf();
@@ -141,38 +141,49 @@ public class TvShareService extends Service {
             board = new JSONObject(intent.getStringExtra("board"));
             PowerManager manager = (PowerManager) getSystemService(POWER_SERVICE);
             wake = manager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Nudos:TV");
+            wake.setReferenceCounted(false);
             if (intent.getBooleanExtra("resume", false)) waitForTv();
             else dial(intent.getStringExtra("qr"), false);
         } catch (Exception e) { lastError = failure("service"); stopSelf(); }
         return START_NOT_STICKY;
     }
 
-    private void showNotification() {
+    private Notification notification() {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager manager = getSystemService(NotificationManager.class);
             manager.createNotificationChannel(new NotificationChannel(CHANNEL, "Vínculo con TV", NotificationManager.IMPORTANCE_LOW));
         }
         PendingIntent stop = PendingIntent.getService(this, 10,
                 new Intent(this, TvShareService.class).setAction("stop"), PendingIntent.FLAG_IMMUTABLE);
-        startForeground(1035, new NotificationCompat.Builder(this, CHANNEL)
+        return new NotificationCompat.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_menu_share).setOngoing(true)
                 .setContentTitle("Nudos · Vínculo con TV")
                 .setContentText(reconnecting ? "Esperando que abras Nudos TV" : "Conexión por red local")
-                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Pausar", stop).build());
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Pausar", stop).build();
+    }
+
+    private void updateNotification() {
+        // The service is already in the foreground. A status change must not restart it.
+        try {
+            NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            manager.notify(1035, notification());
+        } catch (RuntimeException e) {
+            android.util.Log.w("NudosTV", "Notification update: " + e.getClass().getSimpleName());
+        }
     }
 
     private void waitForTv() {
+        paired = false;
         main.removeCallbacks(timeout);
         main.removeCallbacks(retry);
         if (stopping || instance != this) return;
         target = TvPairing.read(this);
         if (target == null || TvPairing.paused(this)) { stopSelf(); return; }
-        paired = false;
         reconnecting = true;
         phase = "waiting";
         lastError = "";
         if (wake.isHeld()) wake.release();
-        showNotification();
+        updateNotification();
         TvLanPlugin.phoneState("waiting", "");
         String[] fields = target.split("\\|");
         discovery = new TvDiscovery(this);
@@ -210,7 +221,7 @@ public class TvShareService extends Service {
                     paired = true;
                     reconnecting = false;
                     phase = "sharing";
-                    showNotification();
+                    updateNotification();
                     TvLanPlugin.phoneState("sharing", "");
                     publish("", "");
                 });
@@ -226,7 +237,12 @@ public class TvShareService extends Service {
                 main.post(() -> {
                     if (!current()) return;
                     channel = null;
-                    if (paired) waitForTv();
+                    if (paired) {
+                        paired = false;
+                        getSharedPreferences("tv_preferences", 0).edit()
+                                .putLong("lastLinkLoss", System.currentTimeMillis()).apply();
+                        waitForTv();
+                    }
                     else if (reconnecting) {
                         main.postDelayed(retry, target.equals(endpoint) ? retrySeconds * 1000L : 0);
                         retrySeconds = Math.min(30, retrySeconds * 2);
@@ -254,7 +270,7 @@ public class TvShareService extends Service {
     }
 
     private void publish(String ack, String message) {
-        if (!paired) return;
+        if (!paired || stopping || channel == null) return;
         try {
             JSONObject state = new JSONObject(board.toString());
             JSONArray items = state.getJSONArray("items");

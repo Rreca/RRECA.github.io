@@ -167,6 +167,8 @@
         </ion-button>
         <ion-button *ngIf="tv.remembered" size="small" fill="clear" (click)="tv.disconnect(true)">Olvidar TV</ion-button>
         <p aria-live="polite">{{ tv.status }}</p>
+        <ion-button *ngIf="tv.canCheckExits" size="small" fill="outline" (click)="tv.checkExits()">Ver cierres recientes</ion-button>
+        <p *ngIf="tv.diagnostics" style="white-space:pre-line;user-select:text" aria-live="polite">{{ tv.diagnostics }}</p>
     </div>
 
     <!-- ════ Zona peligrosa ════ -->

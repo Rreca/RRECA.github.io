@@ -14,7 +14,7 @@ const lan = {
 };
 const mocks = {
   Injectable:()=>x=>x,generateUUID:require('crypto').randomUUID,
-  Capacitor:{isNativePlatform:()=>true},registerPlugin:()=>lan
+  Capacitor:{isNativePlatform:()=>true,getPlatform:()=>'android'},registerPlugin:()=>lan
 };
 const ctx = {exports:{},require:()=>mocks,setTimeout,clearTimeout,setInterval,clearInterval};
 require('vm').runInNewContext(code,ctx);
@@ -131,6 +131,18 @@ const tv=new TvLinkService({getKnots:()=>list,knots$:{subscribe(){}}},timer,
   await sleeping.resumePhone();
   assert.equal(shares,2);
   console.log('OK: automatic pairing restore, explicit pause, resume and forget');
+  lan.history=async()=>({version:'13.5',linkLoss:1000,supported:true,exits:[{time:2000,reason:4},{time:3000,reason:3}]});
+  await phone.checkExits();
+  assert.match(phone.diagnostics,/desconexión de TV/);
+  assert.match(phone.diagnostics,/Fallo de la app/);
+  assert.match(phone.diagnostics,/Memoria insuficiente/);
+  lan.history=async()=>({version:'13.5',linkLoss:0,supported:false});
+  await phone.checkExits();
+  assert.match(phone.diagnostics,/Android 11/);
+  lan.history=async()=>({version:'13.5',linkLoss:0,supported:true,exits:[]});
+  await phone.checkExits();
+  assert.match(phone.diagnostics,/no devolvió cierres/);
+  console.log('OK: link loss, crash, low memory, older Android, no exits');
   console.log('OK: phases, lost event recovery, error display and timeout');
   console.log('OK: QR round trip, linked state, duplicate prevention, ack, clock, disconnect, independent local mode');
 })().catch(e=>{console.error(e);process.exitCode=1});

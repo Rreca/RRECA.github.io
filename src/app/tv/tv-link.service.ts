@@ -23,7 +23,15 @@ interface Snapshot extends Board {
   remaining: number;
 }
 interface EventData { state: string; data: string; }
+interface ExitHistory {
+  version: string;
+  linkLoss: number;
+  supported: boolean;
+  unavailable?: boolean;
+  exits?: {time:number; reason:number}[];
+}
 interface LanPlugin {
+  history(): Promise<ExitHistory>;
   addListener(name: 'link', handler: (value: EventData) => void): Promise<unknown>;
   state(): Promise<{sharing: boolean; phase?: string; error?: string; remembered?:boolean; paused?:boolean; tv?:boolean}>;
   listen(): Promise<void>;
@@ -36,6 +44,36 @@ const lan = registerPlugin<LanPlugin>('TvLan');
 
 @Injectable({providedIn: 'root'})
 export class TvLinkService {
+  readonly canCheckExits = Capacitor.getPlatform() === 'android';
+  diagnostics = '';
+
+  async checkExits() {
+    const reasons: Record<number,string> = {
+      0:'Motivo desconocido', 1:'Salida solicitada por la app', 2:'Proceso detenido por una señal',
+      3:'Memoria insuficiente', 4:'Fallo de la app', 5:'Fallo de código nativo',
+      6:'La app dejó de responder', 7:'No se pudo iniciar', 8:'Cambio de permisos',
+      9:'Uso excesivo de recursos', 10:'Cierre solicitado por el usuario o el sistema',
+      11:'Usuario del dispositivo detenido', 12:'Se detuvo una dependencia',
+      13:'Otro motivo', 14:'Proceso suspendido por Android', 15:'Cambio de estado de la app',
+      16:'Actualización de la app'
+    };
+    const date = (time:number) => new Date(time).toLocaleString('es-AR');
+    try {
+      const h = await lan.history();
+      const lines = ['Versión instalada ' + h.version];
+      if (h.linkLoss) lines.push('Última desconexión de TV registrada · ' + date(h.linkLoss));
+      if (!h.supported) lines.push('El historial de cierres requiere Android 11 o posterior.');
+      else if (h.unavailable) lines.push('Android no pudo consultar los cierres.');
+      else if (!h.exits?.length) lines.push('Android no devolvió cierres recientes.');
+      else {
+        lines.push('Cierres recientes de Nudos, incluidas versiones anteriores');
+        for (const exit of h.exits) {
+          lines.push(date(exit.time) + ' · ' + (reasons[exit.reason] || 'Otro motivo') + ' (' + exit.reason + ')');
+        }
+      }
+      this.diagnostics = lines.join('\n');
+    } catch { this.diagnostics = 'No se pudo consultar el historial de Android.'; }
+  }
   hosting = false;
   remembered = false;
   private retry?: ReturnType<typeof setTimeout>;

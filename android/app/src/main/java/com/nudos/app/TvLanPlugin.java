@@ -167,6 +167,40 @@ public class TvLanPlugin extends Plugin {
         });
     }
 
+    @PluginMethod public void history(PluginCall call) {
+        Context ctx = getContext();
+        JSObject result = new JSObject();
+        result.put("linkLoss", ctx.getSharedPreferences("tv_preferences", 0).getLong("lastLinkLoss", 0));
+        result.put("version", BuildConfig.VERSION_NAME);
+        result.put("supported", android.os.Build.VERSION.SDK_INT >= 30);
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            try {
+                result.put("exits", ExitHistory.read(ctx));
+            } catch (RuntimeException e) {
+                result.put("unavailable", true);
+            }
+        }
+        call.resolve(result);
+    }
+
+    @androidx.annotation.RequiresApi(30)
+    private static class ExitHistory {
+        static JSArray read(Context ctx) {
+            android.app.ActivityManager manager = ctx.getSystemService(android.app.ActivityManager.class);
+            JSArray exits = new JSArray();
+            String app = ctx.getPackageName();
+            for (android.app.ApplicationExitInfo info : manager.getHistoricalProcessExitReasons(app, 0, 20)) {
+                if (!app.equals(info.getProcessName())) continue;
+                JSObject row = new JSObject();
+                row.put("time", info.getTimestamp());
+                row.put("reason", info.getReason());
+                exits.put(row);
+                if (exits.length() == 5) break;
+            }
+            return exits;
+        }
+    }
+
     private void stopDiscovery() {
         if (discovery != null) discovery.stop();
         discovery = null;
