@@ -8,9 +8,8 @@
         android:textSize="11sp" android:textStyle="bold" android:maxLines="1" />
     <TextView android:id="@+id/unlock_title"
         android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:text="¿Qué te está frenando?" android:textColor="#FFF9EE"
-        android:textSize="17sp" android:textStyle="bold" android:maxLines="1"
-        android:ellipsize="end" />
+        style="@style/NudosWidgetTitle"
+        android:text="¿Qué te está frenando?" android:maxLines="1" />
     <TextView android:id="@+id/unlock_hint"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:textColor="#DEDCEC" android:textSize="14sp"

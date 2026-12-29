@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_mantra">Soy alguien que hace lo importante, tenga ganas o no</string>
+    <style name="NudosWidgetTitle">
+        <item name="android:textColor">#FFF9EE</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+</resources>

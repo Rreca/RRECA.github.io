@@ -77,6 +77,7 @@ public class NudosWidget extends AppWidgetProvider {
                 new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         views.setOnClickPendingIntent(R.id.widget_header, openApp);
+        views.setOnClickPendingIntent(R.id.txt_mantra, openApp);
         views.setOnClickPendingIntent(R.id.txt_empty_state, openApp);
         views.setOnClickPendingIntent(R.id.txt_next_step, openApp);
         String date = new SimpleDateFormat("EEE d MMM", new Locale("es", "AR")).format(new Date());
